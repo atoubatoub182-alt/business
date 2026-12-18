@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omar-core"
-version = "1.0.0"
-description = "AI OMAR Ω — Universal Financial Intelligence Platform: Core Architecture"
+version = "1.2.0"
+description = "AI OMAR Ω — Universal Financial Intelligence Platform: Core Architecture + AI Intelligence Core"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Proprietary" }
@@ -16,14 +16,16 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Topic :: Office/Business :: Financial",
 ]
-# Deliberately dependency-free: the core runs on the standard library only.
+# Deliberately dependency-free: core AND AI layers run on the standard
+# library only (urllib/http.client for provider transport, json for
+# structured outputs). No runtime dependency is added without proven need.
 dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
 
 [tool.setuptools.packages.find]
-include = ["omar_core*"]
+include = ["omar_core*", "omar_ai*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
