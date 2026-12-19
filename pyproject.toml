@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omar-core"
-version = "1.5.0"
-description = "AI OMAR Ω — Universal Financial Intelligence Platform: Core + AI Intelligence + Data Infrastructure + Data Acquisition + Evidence & Truth"
+version = "1.6.0"
+description = "AI OMAR Ω — Universal Financial Intelligence Platform: Core + AI Intelligence + Data Infrastructure + Data Acquisition + Evidence & Truth + Memory & Knowledge"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Proprietary" }
@@ -26,7 +26,7 @@ test = ["pytest>=7"]
 
 [tool.setuptools.packages.find]
 include = ["omar_core*", "omar_ai*", "omar_data*",
-            "omar_acquire*", "omar_evidence*"]
+            "omar_acquire*", "omar_evidence*", "omar_memory*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
