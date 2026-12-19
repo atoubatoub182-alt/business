@@ -22,12 +22,14 @@ clears on registry stop → no dangling thread).
 
 | service | type |
 |---------|------|
-| `background.tasks` | `BackgroundEngineFacade` |
-| `background.monitor` | `BackgroundMonitor` |
-| `background.outbox` | `OutboxManager` |
+| `background.engine` | `BackgroundEngineFacade` (public API) |
+| `background.registry` | `TaskRegistry` |
+| `background.queues` | `QueueManager` |
 | `background.scheduler` | `Scheduler` |
 | `background.workflows` | `WorkflowEngine` |
-| `background.store` | `BackgroundStore` |
+| `background.outbox` | `OutboxManager` |
+| `background.monitor` | `BackgroundMonitor` |
+| `background.workers` | `WorkerManager` |
 
 ## Events
 

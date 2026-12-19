@@ -193,9 +193,12 @@ class BackgroundMonitor:
 
         # 3) workers alive when expected
         w = snap["workers"]
+        configured = int(w.get("configured", w.get("workers", 0)) or 0)
         w_ok = (not w) or w.get("threads_alive", 0) > 0 or \
-            w.get("workers", 0) == 0
-        if w.get("started") and w.get("threads_alive", 0) == 0:
+            configured == 0 or \
+            (not w.get("started") and w.get("workers", 0) == 0)
+        if w.get("started") and configured > 0 and \
+                w.get("threads_alive", 0) == 0:
             w_ok = False
         healthy = healthy and w_ok
         checks.append({"name": "workers", "healthy": w_ok,

@@ -369,6 +369,7 @@ class WorkerManager:
                      or w.get("last_error"))
         return {
             "workers": len(workers),
+            "configured": self._count,
             "active": active, "idle": idle, "failed": failed,
             "threads_alive": sum(1 for t in self._threads
                                  if t.is_alive()),

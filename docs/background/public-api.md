@@ -46,7 +46,7 @@ failure_policy) → WorkflowInfo` · `workflow_info(id)` ·
 `run_recovery() → RecoveryReport` · `is_paused()` · `pause()` /
 `resume()` (emergency intake gate, persisted) · `worker_status()`
 `start()` / `stop()` (engine-level; modules start via the engine)
-`service` — `BackgroundEngineFacade` (the registry-visible service).
+`service` / `background.engine` — `BackgroundEngineFacade` (the registry-visible service); supporting services: `background.registry|queues|scheduler|workflows|outbox|monitor|workers`.
 
 All read methods work while paused; all mutating methods are explicit
 and audited where sensitive.
