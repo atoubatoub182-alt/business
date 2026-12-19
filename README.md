@@ -1,7 +1,8 @@
 # AI OMAR Ω — Universal Financial Intelligence Platform
 
 **Core Architecture (Phase 1.1) + AI Intelligence Core (Phase 1.2) +
-Data Infrastructure (Phase 1.3) — implemented, integrated and tested.**
+Data Infrastructure (Phase 1.3) + Data Acquisition Engine
+(Phase 1.4) — implemented, integrated and tested.**
 
 `omar_core` is the foundational runtime every AI OMAR Ω subsystem
 builds on; `omar_ai` is the Phase 1.2 AI layer (provider architecture
@@ -11,7 +12,10 @@ intelligence, budget controls, reliability, caching, observability);
 backend with repositories, schema/migrations, unified cache, vector
 storage, versioning/provenance, integrity, backup/restore and
 namespace security — integrated with the core engine and reusing the
-AI cache (no duplicate storage or cache systems).
+AI cache (no duplicate storage or cache systems); `omar_acquire` is
+the Phase 1.4 acquisition layer: providers, instruments, a 14-stage
+pipeline, normalization/quality/freshness, rate limits, provenance
+(via `omar_data`), unified caching and honest provider statuses.
 
 All three packages are **standard-library only** (Python ≥ 3.10, no
 runtime dependencies):
@@ -41,6 +45,14 @@ runtime dependencies):
 | Backup & Recovery | `omar_data.backup` | Consistent snapshots, checksums, verified restore, retention |
 | Security & Isolation | `omar_data.security` | Namespace boundaries, classification, redaction, limits |
 | Data Module | `omar_data.module` | `DataInfrastructureModule` — 12 `data.*` services on CoreEngine |
+| Acquisition Engine | `omar_acquire.module` | `DataAcquisitionModule` — `acquisition.*` services, lifecycle, events |
+| Providers & Discovery | `omar_acquire.providers` | `DataProvider` ABC, registry/factory, capability discovery, honesty ladder |
+| Instrument Registry | `omar_acquire.instruments` | Canonical IDs, exchanges, aliases, collision/ambiguity rules |
+| Normalization | `omar_acquire.normalization` | Central checks: decimal/currency/tz/units/field maps/outliers/nulls |
+| Quality Engine | `omar_acquire.quality` | 8 statuses, cross-source comparison, shared-upstream honesty |
+| Pipeline | `omar_acquire.orchestration` | 14-stage jobs, retries, cancellation, dedup, idempotency, correlation |
+| Rate Limits | `omar_acquire.ratelimit` | Buckets, quotas, concurrency, Retry-After, emergency stop |
+| Acquisition Store | `omar_acquire.store` | 5 schemas over omar_data (prices/records/jobs/freshness/instruments) |
 
 ## Quick start
 
@@ -138,14 +150,53 @@ PostgreSQL and Redis are *declared interfaces only* (constructors
 refuse — no server exists here), and embeddings are never invented
 (no provider is connected). See [docs/data/README.md](docs/data/README.md).
 
+## Quick start — Data Acquisition Engine
+
+```python
+from omar_core import CoreEngine
+from omar_data import DataInfrastructureModule
+from omar_acquire import DataAcquisitionModule, AcquisitionRequest
+from omar_acquire.types import DataCategory
+
+engine = CoreEngine({"modules": {
+    "data.infrastructure": {},
+    "data.acquisition": {
+        "providers": {"mock": {}},          # offline test provider
+        "instruments": [{"symbol": "AAPL", "asset_class": "equity",
+                         "exchange": "NASDAQ"}],
+    },
+}})
+engine.register_module(DataInfrastructureModule())
+engine.register_module(DataAcquisitionModule())
+engine.start()                              # providers stay IMPLEMENTED
+
+acq = engine.get_service("acquisition.engine")
+inst = engine.get_service("acquisition.instruments").resolve(
+    "AAPL", exchange="NASDAQ")
+report = acq.run([AcquisitionRequest(
+    category=DataCategory.MARKET_DATA, instrument=inst,
+    provider_id="mock", force=True)])
+print(report.status, report.outcomes[0].quality)   # COMPLETED VALIDATED
+engine.stop()
+```
+
+Honest status: the pipeline, providers, normalization, quality,
+freshness, rate limits, provenance, cache and security are
+**implemented and tested offline** (404 tests). Live connectivity to
+financial APIs is **not demonstrated in this sandbox** (egress
+blocked) and no provider is reported operational because its adapter
+exists — see [docs/acquire/limitations.md](docs/acquire/limitations.md).
+
 ## Run the tests
 
 ```bash
 pip install pytest               # test-only dependency
-python -m pytest tests/ -q       # 1223 tests (435 core + 353 AI + 435 data)
+python -m pytest tests/ -q -o addopts=""    # 1627 tests (435 core + 353 AI + 435 data + 404 acquisition)
 python -m pytest tests/ -q -o addopts="" -k "data"   # data groups only
+python -m pytest tests/ -q -o addopts="" -k "acquire" # acquisition groups only
 python -m pytest tests/test_data_performance.py -o addopts="" -s  # perf report
 python docs/data/examples.py     # runnable data examples (ALL EXAMPLES OK)
+python docs/acquire/examples.py  # runnable acquisition examples (ALL EXAMPLES OK)
 ```
 
 ## Documentation
@@ -185,6 +236,23 @@ python docs/data/examples.py     # runnable data examples (ALL EXAMPLES OK)
 | [docs/data/performance.md](docs/data/performance.md) | Measured numbers + environment (no assumed figures) |
 | [docs/data/testing.md](docs/data/testing.md) | The 29 data test groups and failure-injection approach |
 | [docs/data/examples.md](docs/data/examples.md) | Verified runnable examples (`docs/data/examples.py`) |
+| [docs/acquire/README.md](docs/acquire/README.md) | Acquisition index, quickstart, honest status table |
+| [docs/acquire/architecture.md](docs/acquire/architecture.md) | 14-stage pipeline, module wiring, services, config |
+| [docs/acquire/providers.md](docs/acquire/providers.md) | Provider catalog, verification dates, rejections |
+| [docs/acquire/instruments.md](docs/acquire/instruments.md) | Canonical IDs, collisions, aliases |
+| [docs/acquire/normalization.md](docs/acquire/normalization.md) | Central normalization rules and strictness |
+| [docs/acquire/quality.md](docs/acquire/quality.md) | Quality statuses, cross-source comparison |
+| [docs/acquire/freshness.md](docs/acquire/freshness.md) | Policies, conditional refresh, stale detection |
+| [docs/acquire/rate-limits.md](docs/acquire/rate-limits.md) | Buckets, quotas, Retry-After, emergency stop |
+| [docs/acquire/orchestration.md](docs/acquire/orchestration.md) | Jobs, retries, dedup, idempotency, events |
+| [docs/acquire/provenance.md](docs/acquire/provenance.md) | Provenance via omar_data (no reimplementation) |
+| [docs/acquire/storage-cache.md](docs/acquire/storage-cache.md) | 5 schemas + unified DataCache policies |
+| [docs/acquire/security.md](docs/acquire/security.md) | Secrets, SSRF policy, untrusted content |
+| [docs/acquire/observability.md](docs/acquire/observability.md) | Monitor, health, status reports, events |
+| [docs/acquire/integration.md](docs/acquire/integration.md) | CoreEngine registration and configuration |
+| [docs/acquire/testing.md](docs/acquire/testing.md) | The 31 acquisition test groups, offline rules |
+| [docs/acquire/performance.md](docs/acquire/performance.md) | Measured numbers + environment |
+| [docs/acquire/limitations.md](docs/acquire/limitations.md) | Honest availability, unimplemented items |
 
 ## Design principles
 
@@ -202,6 +270,12 @@ python docs/data/examples.py     # runnable data examples (ALL EXAMPLES OK)
   never claimed known, unavailable models are never advertised,
   confidence metadata is never treated as truth, and quality/cost
   changing fallbacks are always visible.
+- **Honest acquisition** — a provider adapter never counts as a live
+  connection (statuses advance only through observed success), delayed
+  data is labeled delayed, missing values are never zero-filled,
+  shared upstream sources are never treated as independent votes, and
+  live availability is reported separately from architecture
+  readiness.
 - **Honest data** — PostgreSQL/Redis backends and embedding creation
   are never claimed working (interfaces exist, constructors refuse);
   performance claims come from measured runs with the environment
