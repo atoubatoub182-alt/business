@@ -6,12 +6,12 @@ Environment: **CPython 3.11.2, SQLite 3.40.1, Linux x86_64 sandbox,
 
 ## Batch throughput
 
-| Workload | Measurement |
-|----------|-------------|
-| 200 forced pipeline requests (mock provider, full 14 stages incl. store + provenance + events) | runs in well under the 30 s guard; per-request p50 ≈ single-digit ms locally |
-| Single-request pipeline p50 (10 runs) | < 2000 ms guard; observed ≈ 1–3 ms per request |
-| Store `upsert_price` × 500 distinct slots | **≈ 4,186 rows/s** (0.119 s) |
-| 8 concurrent jobs (threads) | all COMPLETED, 0 errors, ≈ 0.024 s wall |
+| Workload | Measured |
+|----------|----------|
+| 200 forced pipeline requests (mock provider, full 14 stages incl. store + provenance + events) | **0.159 s → 1,262 req/s** |
+| Single-request pipeline p50 (10 runs) | **0.97 ms** |
+| 8 concurrent jobs (threads) | all COMPLETED, 0 errors, **0.022 s** wall |
+| Store `upsert_price` × 500 distinct slots | **0.124 s → 4,017 rows/s** |
 
 Reproduce:
 
