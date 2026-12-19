@@ -83,9 +83,19 @@ def _render_value(value: Any, depth: int = 0) -> str:
 
 class ReportService:
     def __init__(self, store: ResearchStore, *,
+                 claims: Any | None = None,
+                 facts: Any | None = None,
                  now_fn: Any = None) -> None:
         self._store = store
+        self._claims = claims
+        self._facts = facts
         self._now = now_fn or (lambda: datetime.now(timezone.utc))
+        self.link_errors: list[str] = []
+
+    def _note_link_error(self, kind: str, exc: Exception) -> None:
+        if len(self.link_errors) < 20:
+            self.link_errors.append(
+                f"{kind}: {type(exc).__name__}: {exc}"[:300])
 
     def build(self, subject_id: str, parts: Mapping[str, Any], *,
               title: str = "", run_id: str = "",
@@ -112,6 +122,40 @@ class ReportService:
             sections=sections, missing_required=missing,
             created_at=now, run_id=run_id)
         report.rendered_md = self.render(report)
+        # -- evidence linkage (optional services, honest failures) --
+        evidence_refs: list[str] = []
+        if self._claims is not None:
+            try:
+                claim, _created = self._claims.create(
+                    text=(f"Research report {report_id} covers "
+                          f"{subject_id}"),
+                    category="provenance",
+                    subject=subject_id,
+                    predicate="research_report",
+                    derivation_method="system_derived",
+                    extraction={"report_id": report_id,
+                                "title": report.title,
+                                "sections": len(sections),
+                                "complete": not missing},
+                )
+                evidence_refs.append(
+                    getattr(claim, "claim_id", "")
+                    or getattr(claim, "id", ""))
+            except Exception as exc:          # noqa: BLE001
+                self._note_link_error("claims", exc)
+        if self._facts is not None and evidence_refs:
+            try:
+                self._facts.record(
+                    subject_id, "research.report_published",
+                    report_id,
+                    claim_refs=tuple(evidence_refs),
+                    metadata={"title": report.title,
+                              "complete": not missing},
+                )
+            except Exception as exc:          # noqa: BLE001
+                self._note_link_error("facts", exc)
+        report.evidence_refs = tuple(
+            r for r in evidence_refs if r)
         self._store.insert_report({
             "report_id": report_id, "subject_id": subject_id,
             "title": report.title,
@@ -120,6 +164,14 @@ class ReportService:
             "complete": 1 if report.complete else 0,
             "run_id": run_id, "created_at": now,
         })
+        # report_json was written before linkage — refresh it
+        try:
+            self._store.repo("research_reports").update(
+                report_id,
+                {"report_json": self._store.dumps(
+                    report.as_dict())})
+        except Exception as exc:              # noqa: BLE001
+            self._note_link_error("report_refresh", exc)
         return report
 
     def build_from_run(self, subject_id: str,

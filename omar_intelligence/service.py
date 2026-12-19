@@ -78,12 +78,19 @@ class IntelligenceService:
         self._budget = budget
         self._now = now_fn or (lambda: datetime.now(timezone.utc))
         self._emit = emit
+        self._facts: Any | None = None
+        self.link_errors: list[str] = []
 
     # -- wiring (module re-binds when context resolves AI later) ----------
-    def bind(self, *, inference: Any | None,
-             budget: Any | None) -> None:
-        self._inference = inference
-        self._budget = budget
+    def bind(self, *, inference: Any | None = None,
+             budget: Any | None = None,
+             facts: Any | None = None) -> None:
+        if inference is not None:
+            self._inference = inference
+        if budget is not None:
+            self._budget = budget
+        if facts is not None:
+            self._facts = facts
 
     @property
     def registry(self) -> AgentRegistry:
@@ -324,6 +331,20 @@ class IntelligenceService:
             "started_at": started, "finished_at": finished,
             "created_at": started,
         })
+        # memory integration (optional; failures recorded, never
+        # silently dropped)
+        if self._facts is not None:
+            try:
+                self._facts.record(
+                    subject_id, "intelligence.mission_status",
+                    status.value,
+                    metadata={"mission_id": mission.mission_id,
+                              "agents_ok": ok_count,
+                              "agents_total": len(runs)})
+            except Exception as exc:          # noqa: BLE001
+                if len(self.link_errors) < 20:
+                    self.link_errors.append(
+                        f"facts: {type(exc).__name__}: {exc}"[:300])
         if self._emit:
             try:
                 self._emit("intelligence.mission.completed", {

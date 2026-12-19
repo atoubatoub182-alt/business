@@ -33,6 +33,57 @@ class ResearchOrchestrator:
         self._ctx = context
         self._now = now_fn or (lambda: datetime.now(timezone.utc))
         self._workflows: dict[str, tuple[StepSpec, ...]] = {}
+        self._background: Any = None
+        self._bg_handler_registered = False
+
+    # -- background integration (optional; no second task framework) ----
+    def bind_background(self, background: Any) -> None:
+        """Attach ``background.engine`` facade only — the handler
+        is registered lazily inside ``submit_workflow`` so a
+        registration failure surfaces at admission time instead of
+        being swallowed here."""
+        if background is None:
+            return
+        self._background = background
+
+    def _background_handler(self, payload: Mapping[str, Any],
+                            context: Any = None) -> Any:
+        workflow = str(payload.get("workflow", ""))
+        subject_id = str(payload.get("subject_id", ""))
+        initial = payload.get("initial") or {}
+        run = self.run(workflow, subject_id, initial=initial)
+        return run.as_dict()
+
+    def submit_workflow(self, workflow: str, subject_id: str, *,
+                        initial: Mapping[str, Any] | None = None
+                        ) -> dict[str, Any]:
+        """Enqueue a research workflow on the background engine.
+        Raises when background is unavailable — never silently
+        runs async-looking work inline."""
+        if self._background is None:
+            raise RuntimeError(
+                "background engine not bound — async workflow "
+                "submission unavailable")
+        if workflow not in self._workflows:
+            raise KeyError(f"unknown workflow {workflow!r}")
+        # register the handler immediately before admission —
+        # never swallow a registration failure
+        if not self._bg_handler_registered:
+            self._background.register_handler(
+                "research.workflow", self._background_handler)
+            self._bg_handler_registered = True
+        result = self._background.submit("research.workflow", {
+            "workflow": workflow, "subject_id": subject_id,
+            "initial": dict(initial or {})})
+        out: dict[str, Any] = {"workflow": workflow,
+                               "subject_id": subject_id}
+        if isinstance(result, dict):
+            out.update(result)
+        else:
+            for attr in ("task_id", "admitted", "status", "reason"):
+                if hasattr(result, attr):
+                    out[attr] = getattr(result, attr)
+        return out
 
     # -- registration -----------------------------------------------------
     def register_workflow(self, name: str,

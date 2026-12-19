@@ -116,6 +116,15 @@ class NewsService:
                 member = self._store.member_by_item(target_id)
                 cluster_id = str(member["cluster_id"]) if member else ""
                 if cluster_id:
+                    try:
+                        self._store.add_member({
+                            "member_id": f"cm-{item.item_id}",
+                            "cluster_id": cluster_id,
+                            "item_id": item.item_id,
+                            "joined_at": now,
+                        })
+                    except Exception:         # noqa: BLE001 — dup
+                        pass
                     self.clusters._refresh(   # noqa: SLF001
                         cluster_id, item, now,
                         category=item.event_category,

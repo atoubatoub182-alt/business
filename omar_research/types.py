@@ -139,6 +139,7 @@ class ResearchReport:
     rendered_md: str = ""
     created_at: str = ""
     run_id: str = ""
+    evidence_refs: tuple[str, ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -151,4 +152,5 @@ class ResearchReport:
             "missing_required": list(self.missing_required),
             "complete": self.complete, "created_at": self.created_at,
             "run_id": self.run_id,
+            "evidence_refs": list(self.evidence_refs),
         }

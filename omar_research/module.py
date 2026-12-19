@@ -60,6 +60,15 @@ class ResearchModule(Module):
             DependencySpec(name="finance.core",
                            kind=DependencyKind.MODULE, required=False,
                            reason="instrument identity"),
+            DependencySpec(name="background",
+                           kind=DependencyKind.MODULE, required=False,
+                           reason="async workflow submission"),
+            DependencySpec(name="evidence.truth",
+                           kind=DependencyKind.MODULE, required=False,
+                           reason="report provenance claims"),
+            DependencySpec(name="memory.knowledge",
+                           kind=DependencyKind.MODULE, required=False,
+                           reason="report facts"),
         ),
         capabilities=(
             "research.screening:evaluate",
@@ -93,7 +102,14 @@ class ResearchModule(Module):
             self._orchestrator = ResearchOrchestrator(
                 self._store, context=context)
             self._orchestrator.register_default_workflows()
-            self._reports = ReportService(self._store)
+            background = context.try_resolve("background.engine")
+            if background is not None:
+                self._orchestrator.bind_background(background)
+            self._reports = ReportService(
+                self._store,
+                claims=context.try_resolve("claims.registry"),
+                facts=context.try_resolve(
+                    "memory.fact_repository"))
             for name, instance, iface, purpose in (
                 (SERVICE_SCREENING, self._screening,
                  ScreeningService, "composable explainable screens"),

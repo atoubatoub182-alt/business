@@ -126,6 +126,13 @@ class CapabilityService:
                 p.provider_id for p in caps
                 if p.verification in {"VERIFIED", "VALIDATED"}
                 and p.status in {"OPERATIONAL", "CONNECTED"}),
+            "live_status": {
+                p.provider_id: "UNVERIFIED" for p in caps},
+            "live_status_note": (
+                "this layer performs no live connectivity probes — "
+                "declared capabilities are never upgraded to "
+                "live-verified by assertion; offline sessions "
+                "always report UNVERIFIED"),
         }
 
 

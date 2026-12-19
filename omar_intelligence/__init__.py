@@ -7,6 +7,7 @@ synthesis that preserves disagreements, mission control.
 from __future__ import annotations
 
 from .agents import AGENTS, OUTPUT_CONTRACT, AgentRegistry
+from .features import FEATURE_IDS, FeatureService
 from .mission_control import MissionControlService
 from .module import IntelligenceModule
 from .service import IntelligenceService, parse_contract
@@ -24,6 +25,7 @@ __all__ = [
     "IntelligenceModule",
     "IntelligenceService", "MissionControlService",
     "AgentRegistry", "AGENTS", "OUTPUT_CONTRACT",
+    "FeatureService", "FEATURE_IDS",
     "IntelligenceStore",
     "AgentSpec", "AgentRun", "AgentRunStatus",
     "MissionReport", "MissionStatus", "Synthesis",
