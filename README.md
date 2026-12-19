@@ -1,17 +1,20 @@
 # AI OMAR Ω — Universal Financial Intelligence Platform
 
-**Core Architecture (Phase 1.1) + AI Intelligence Core (Phase 1.2) —
-implemented, integrated and tested.**
+**Core Architecture (Phase 1.1) + AI Intelligence Core (Phase 1.2) +
+Data Infrastructure (Phase 1.3) — implemented, integrated and tested.**
 
 `omar_core` is the foundational runtime every AI OMAR Ω subsystem
-builds on, and `omar_ai` is the Phase 1.2 AI layer built on it:
-provider architecture with GPT-6 Astra integration, model routing,
-prompt/context/structured-output intelligence, budget & cost controls
-($600 mission ceiling), reliability guard rails, caching, multi-model
-orchestration and observability.
+builds on; `omar_ai` is the Phase 1.2 AI layer (provider architecture
+with GPT-6 Astra integration, model routing, prompt/context/structured
+intelligence, budget controls, reliability, caching, observability);
+`omar_data` is the Phase 1.3 data layer: a real SQLite + filesystem
+backend with repositories, schema/migrations, unified cache, vector
+storage, versioning/provenance, integrity, backup/restore and
+namespace security — integrated with the core engine and reusing the
+AI cache (no duplicate storage or cache systems).
 
-Both packages are **standard-library only** (Python ≥ 3.10, no runtime
-dependencies):
+All three packages are **standard-library only** (Python ≥ 3.10, no
+runtime dependencies):
 
 | Component | Module | Responsibility |
 |---|---|---|
@@ -27,6 +30,17 @@ dependencies):
 | Cost Intelligence | `omar_ai.cost` | $600/daily/request limits, alerts, emergency stop, forecasts |
 | Reliability | `omar_ai.reliability` | Retry/backoff, circuit breaker, dedup, cancellation |
 | Observability | `omar_ai.observability` | Correlation ids, latency/token/cost metrics, redaction |
+| Database Engine | `omar_data.database` | SQLite WAL backend, transactions/savepoints, typed errors, health |
+| Repository | `omar_data.repository` | Typed CRUD, bulk, pagination, filters, OCC, soft delete |
+| Schema & Migrations | `omar_data.schema` / `migrations` | DDL, drift detection, ordered atomic migrations, checksums |
+| File Storage | `omar_data.storage` | Atomic SHA-256 storage, quotas, retention, verification |
+| Unified Cache | `omar_data.cache` | One cache: wraps the AI `ResponseCache`, namespaces, single-flight |
+| Vector Storage | `omar_data.vectors` | Local exact cosine/dot top-K, metadata filters, dimension guards |
+| Versioning & Provenance | `omar_data.versioning` | Versions, lineage, event-vs-ingestion time, immutable audit |
+| Integrity & Quality | `omar_data.integrity` | Money/Decimal, validation, quarantine, quality reports |
+| Backup & Recovery | `omar_data.backup` | Consistent snapshots, checksums, verified restore, retention |
+| Security & Isolation | `omar_data.security` | Namespace boundaries, classification, redaction, limits |
+| Data Module | `omar_data.module` | `DataInfrastructureModule` — 12 `data.*` services on CoreEngine |
 
 ## Quick start
 
@@ -93,13 +107,45 @@ Offline development uses the mock provider (`{"kind": "mock"}`) — it
 is never registered by default, so mock output can never be mistaken
 for real model results.
 
+## Quick start — Data Infrastructure
+
+```python
+from omar_core import CoreEngine
+from omar_data import DataInfrastructureModule, ColumnDef, TableSchema
+
+engine = CoreEngine({"modules": {"data.infrastructure": {}}})
+engine.register_module(DataInfrastructureModule())
+engine.start()
+
+repos = engine.get_service("data.repository")
+schema = TableSchema(
+    name="accounts",
+    columns=(
+        ColumnDef("id", "TEXT", primary_key=True),
+        ColumnDef("namespace", "TEXT", nullable=False),
+        ColumnDef("name", "TEXT", nullable=False),
+    ),
+)
+repo = repos.create(schema, namespace="finance")   # DDL applied
+repo.insert({"id": "a1", "name": "Operating"})
+print(repo.get("a1"))
+engine.stop()
+```
+
+Honest status: SQLite database, file storage, cache, vector store,
+migrations, backup/restore all **work locally and are tested**.
+PostgreSQL and Redis are *declared interfaces only* (constructors
+refuse — no server exists here), and embeddings are never invented
+(no provider is connected). See [docs/data/README.md](docs/data/README.md).
+
 ## Run the tests
 
 ```bash
-pip install pytest          # test-only dependency
-python -m pytest tests/ -q  # 788 tests (435 core + 353 AI)
-python -m pytest tests/ -q -k ai   # AI groups only
-python -m pytest tests/ -q -s      # includes performance measurements
+pip install pytest               # test-only dependency
+python -m pytest tests/ -q       # 1223 tests (435 core + 353 AI + 435 data)
+python -m pytest tests/ -q -o addopts="" -k "data"   # data groups only
+python -m pytest tests/test_data_performance.py -o addopts="" -s  # perf report
+python docs/data/examples.py     # runnable data examples (ALL EXAMPLES OK)
 ```
 
 ## Documentation
@@ -124,6 +170,21 @@ python -m pytest tests/ -q -s      # includes performance measurements
 | [docs/ai/security.md](docs/ai/security.md) | Credentials, redaction, isolation, injection, spend safety |
 | [docs/ai/testing.md](docs/ai/testing.md) | The 17 AI test groups and offline principles |
 | [docs/ai/examples.md](docs/ai/examples.md) | 11 runnable AI examples |
+| [docs/data/README.md](docs/data/README.md) | Data layer index + honest-status table |
+| [docs/data/architecture.md](docs/data/architecture.md) | `omar_data` layout, module wiring, config, design rules |
+| [docs/data/database-engine.md](docs/data/database-engine.md) | SQLite backend, transactions, error mapping, Postgres stub |
+| [docs/data/repository.md](docs/data/repository.md) | Typed CRUD, filters, pagination, OCC, soft delete |
+| [docs/data/schema-migrations.md](docs/data/schema-migrations.md) | TableSchema, DDL, drift, migration guarantees |
+| [docs/data/storage.md](docs/data/storage.md) | Atomic file storage, checksums, quotas, retention |
+| [docs/data/cache.md](docs/data/cache.md) | Unified cache over the AI ResponseCache, isolation, stampede |
+| [docs/data/vectors.md](docs/data/vectors.md) | Local vector store, search accuracy, no-invented-embeddings |
+| [docs/data/versioning.md](docs/data/versioning.md) | Versions, lineage, event-vs-ingestion time, snapshots |
+| [docs/data/provenance.md](docs/data/provenance.md) | Immutable audit, source attribution, redacted events |
+| [docs/data/backup-recovery.md](docs/data/backup-recovery.md) | Verified backup/restore, runbook, retention |
+| [docs/data/security.md](docs/data/security.md) | Namespaces, classification, redaction, limits, path safety |
+| [docs/data/performance.md](docs/data/performance.md) | Measured numbers + environment (no assumed figures) |
+| [docs/data/testing.md](docs/data/testing.md) | The 29 data test groups and failure-injection approach |
+| [docs/data/examples.md](docs/data/examples.md) | Verified runnable examples (`docs/data/examples.py`) |
 
 ## Design principles
 
@@ -141,3 +202,7 @@ python -m pytest tests/ -q -s      # includes performance measurements
   never claimed known, unavailable models are never advertised,
   confidence metadata is never treated as truth, and quality/cost
   changing fallbacks are always visible.
+- **Honest data** — PostgreSQL/Redis backends and embedding creation
+  are never claimed working (interfaces exist, constructors refuse);
+  performance claims come from measured runs with the environment
+  recorded; backups are only trusted after a tested restore.

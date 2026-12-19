@@ -22,3 +22,9 @@ coverage.xml
 # Local secrets — never commit
 .env
 *.local.json
+
+# Data module default runtime paths (SQLite db, file storage, backups)
+/data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
