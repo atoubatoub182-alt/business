@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from memory_utils import make_memory_engine, seed_entities, ts
@@ -31,10 +33,17 @@ def env(tmp_path):
         ids["apple"], "backdated.metric", "5",
         valid_from=ts(-5000), valid_to=ts(-4000),
         recorded_at=ts(-100))
-    # relationship that ended
+    # relationship that ends in the FUTURE of the real clock —
+    # created_at is wall-clock, so as-of queries must be anchored to
+    # real time too (fixed-clock anchors rot as the wall clock moves)
+    _now = datetime.now(timezone.utc)
+    _rel_from = (_now - timedelta(minutes=10)).isoformat(
+        timespec="seconds")
+    _rel_to = (_now + timedelta(minutes=3000)).isoformat(
+        timespec="seconds")
     mod.record_relationship(
         ids["wire"], ids["apple"], "SUPPLIES",
-        valid_from=ts(-10), valid_to=ts(3000),
+        valid_from=_rel_from, valid_to=_rel_to,
         evidence_refs=["ev-r"])
     # event + revision
     ev, _ = mod.record_event("product_announcement", "Vision Pro",
@@ -172,18 +181,25 @@ class TestRelationshipHistory:
         _, mod, ids = env
         rel = mod.relationships.query(
             from_id=ids["wire"], to_id=ids["apple"])[0]
-        # valid mode: inside window [-10, 3000] and already known
+        now = datetime.now(timezone.utc)
+        # valid mode: inside the real-clock validity window and
+        # already known (created_at <= at)
+        inside_at = (now + timedelta(minutes=5)).isoformat(
+            timespec="seconds")
         inside = mod.temporal.relationships_as_of(
-            ids["apple"], at=ts(2000),
+            ids["apple"], at=inside_at,
             mode=TemporalMode.VALID_TIME)
         assert any(r.rel_id == rel.rel_id for r in inside)
+        # beyond valid_to → excluded from valid-time view
+        after_at = (now + timedelta(minutes=6000)).isoformat(
+            timespec="seconds")
         after = mod.temporal.relationships_as_of(
-            ids["apple"], at=ts(5000),
+            ids["apple"], at=after_at,
             mode=TemporalMode.VALID_TIME)
         assert all(r.rel_id != rel.rel_id for r in after)
         # system mode: still exists (history preserved)
         sys_rows = mod.temporal.relationships_as_of(
-            ids["apple"], at=ts(5000),
+            ids["apple"], at=after_at,
             mode=TemporalMode.SYSTEM_TIME)
         assert any(r.rel_id == rel.rel_id for r in sys_rows)
 
