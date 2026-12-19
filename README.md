@@ -2,7 +2,8 @@
 
 **Core Architecture (Phase 1.1) + AI Intelligence Core (Phase 1.2) +
 Data Infrastructure (Phase 1.3) + Data Acquisition Engine
-(Phase 1.4) — implemented, integrated and tested.**
+(Phase 1.4) + Evidence & Truth Infrastructure (Phase 1.5) —
+implemented, integrated and tested.**
 
 `omar_core` is the foundational runtime every AI OMAR Ω subsystem
 builds on; `omar_ai` is the Phase 1.2 AI layer (provider architecture
@@ -15,7 +16,12 @@ namespace security — integrated with the core engine and reusing the
 AI cache (no duplicate storage or cache systems); `omar_acquire` is
 the Phase 1.4 acquisition layer: providers, instruments, a 14-stage
 pipeline, normalization/quality/freshness, rate limits, provenance
-(via `omar_data`), unified caching and honest provider statuses.
+(via `omar_data`), unified caching and honest provider statuses;
+`omar_evidence` is the Phase 1.5 truth layer: typed evidence and
+claims, source reliability with shared-upstream detection,
+deterministic claim verification (a model can never verify itself),
+conflict preservation, temporal as-of reconstruction and a bounded
+evidence graph — all persisted through `omar_data`.
 
 All three packages are **standard-library only** (Python ≥ 3.10, no
 runtime dependencies):
@@ -53,6 +59,14 @@ runtime dependencies):
 | Pipeline | `omar_acquire.orchestration` | 14-stage jobs, retries, cancellation, dedup, idempotency, correlation |
 | Rate Limits | `omar_acquire.ratelimit` | Buckets, quotas, concurrency, Retry-After, emergency stop |
 | Acquisition Store | `omar_acquire.store` | 5 schemas over omar_data (prices/records/jobs/freshness/instruments) |
+| Evidence & Truth Module | `omar_evidence.module` | `EvidenceTruthModule` — `evidence.*` services, events, honest health |
+| Evidence/Claim Models | `omar_evidence.models` | Typed records: hashes, tz-aware time, Decimal-safe values, revisions |
+| Claim Verifier | `omar_evidence.verification` | 18-step deterministic pipeline, 11 statuses, named rules |
+| Source Intelligence | `omar_evidence.sources` | 10-dimension reliability, shared upstreams, three-valued independence |
+| Conflict Engine | `omar_evidence.conflicts` | Comparability-first detection, append-only lifecycle |
+| Temporal Truth | `omar_evidence.temporal` | As-of queries, snapshots, revision chains, no look-ahead |
+| Evidence Graph | `omar_evidence.graph` | Persistent edges, bounded/cycle-safe traversal, integrity checks |
+| Confidence | `omar_evidence.confidence` | Explainable dimensions, versioned policy, withheld when sparse |
 
 ## Quick start
 
@@ -187,16 +201,61 @@ financial APIs is **not demonstrated in this sandbox** (egress
 blocked) and no provider is reported operational because its adapter
 exists — see [docs/acquire/limitations.md](docs/acquire/limitations.md).
 
+## Quick start — Evidence & Truth Infrastructure
+
+```python
+from omar_core import CoreEngine
+from omar_data import DataInfrastructureModule
+from omar_evidence import EvidenceTruthModule, EvidenceType, ClaimCategory
+
+engine = CoreEngine({"modules": {
+    "data.infrastructure": {},
+    "evidence.truth": {},
+}})
+engine.register_module(DataInfrastructureModule())
+engine.register_module(EvidenceTruthModule())
+engine.start()
+
+registry = engine.get_service("evidence.registry")
+registry.record(
+    evidence_type=EvidenceType.REGULATORY_FILING,
+    source_id="sec_edgar",
+    payload={"filing_id": "x-1", "value": "98000000000"},
+    acquired_at="2026-12-18T10:00:00+00:00",
+    subject="equity:NASDAQ:AAPL", metric="net_income",
+    value="98000000000", period="FY2025")
+
+verifier = engine.get_service("claims.verifier")
+claim, _ = engine.get_service("claims.registry").create(
+    text="AAPL net income was 98000000000 in FY2025",
+    category=ClaimCategory.FUNDAMENTAL,
+    subject="equity:NASDAQ:AAPL", predicate="net_income",
+    value="98000000000", currency="USD",
+    period_start="2025-01-01T00:00:00+00:00",
+    period_end="2025-12-31T00:00:00+00:00")
+assessment = verifier.verify(claim, as_of="2026-12-18T12:00:00+00:00")
+print(assessment.status)   # verified — authoritative primary source
+engine.stop()
+```
+
+Honest status: verification, conflicts, temporal reconstruction,
+graph, confidence and security are **implemented and tested
+offline** (174 tests). Live AI extraction is optional and not
+tested against a real model here; see
+[docs/evidence/limitations.md](docs/evidence/limitations.md).
+
 ## Run the tests
 
 ```bash
 pip install pytest               # test-only dependency
-python -m pytest tests/ -q -o addopts=""    # 1627 tests (435 core + 353 AI + 435 data + 404 acquisition)
+python -m pytest tests/ -q -o addopts=""    # 1801 tests (435 core + 353 AI + 435 data + 404 acquisition + 174 evidence)
 python -m pytest tests/ -q -o addopts="" -k "data"   # data groups only
 python -m pytest tests/ -q -o addopts="" -k "acquire" # acquisition groups only
+python -m pytest tests/ -q -o addopts="" -k "evidence" # evidence groups only
 python -m pytest tests/test_data_performance.py -o addopts="" -s  # perf report
 python docs/data/examples.py     # runnable data examples (ALL EXAMPLES OK)
 python docs/acquire/examples.py  # runnable acquisition examples (ALL EXAMPLES OK)
+python docs/evidence/examples.py  # runnable evidence examples (ALL EXAMPLES OK)
 ```
 
 ## Documentation
@@ -253,6 +312,24 @@ python docs/acquire/examples.py  # runnable acquisition examples (ALL EXAMPLES O
 | [docs/acquire/testing.md](docs/acquire/testing.md) | The 31 acquisition test groups, offline rules |
 | [docs/acquire/performance.md](docs/acquire/performance.md) | Measured numbers + environment |
 | [docs/acquire/limitations.md](docs/acquire/limitations.md) | Honest availability, unimplemented items |
+| [docs/evidence/README.md](docs/evidence/README.md) | Evidence index, quickstart, honest status |
+| [docs/evidence/architecture.md](docs/evidence/architecture.md) | Module wiring, services, event flow |
+| [docs/evidence/evidence-model.md](docs/evidence/evidence-model.md) | EvidenceRecord, types, hashes, integrity |
+| [docs/evidence/claims.md](docs/evidence/claims.md) | ClaimRecord, 11 statuses, transitions |
+| [docs/evidence/source-reliability.md](docs/evidence/source-reliability.md) | 10 dimensions, shared upstreams, independence |
+| [docs/evidence/verification.md](docs/evidence/verification.md) | 18-step pipeline, status rules |
+| [docs/evidence/contradictions.md](docs/evidence/contradictions.md) | Comparability first, conflict lifecycle |
+| [docs/evidence/temporal.md](docs/evidence/temporal.md) | As-of queries, snapshots, no look-ahead |
+| [docs/evidence/graph.md](docs/evidence/graph.md) | Relationships, bounded traversal |
+| [docs/evidence/confidence.md](docs/evidence/confidence.md) | Explainable dimensions, versioned policy |
+| [docs/evidence/financial-domain.md](docs/evidence/financial-domain.md) | Six extensible validators |
+| [docs/evidence/ai-boundaries.md](docs/evidence/ai-boundaries.md) | What AI may/may not do |
+| [docs/evidence/security.md](docs/evidence/security.md) | Untrusted content, secrets, bounds |
+| [docs/evidence/persistence.md](docs/evidence/persistence.md) | 12 schemas over omar_data |
+| [docs/evidence/api.md](docs/evidence/api.md) | Services and method surface |
+| [docs/evidence/integration.md](docs/evidence/integration.md) | CoreEngine registration + config |
+| [docs/evidence/testing.md](docs/evidence/testing.md) | The 17 evidence test groups |
+| [docs/evidence/limitations.md](docs/evidence/limitations.md) | Honest scope boundaries |
 
 ## Design principles
 
@@ -276,6 +353,11 @@ python docs/acquire/examples.py  # runnable acquisition examples (ALL EXAMPLES O
   shared upstream sources are never treated as independent votes, and
   live availability is reported separately from architecture
   readiness.
+- **Honest evidence** — authentic sources support claims; they do not
+  make them true. Copies sharing an upstream never count as
+  independent confirmation, historical assessments never use
+  future information, AI output can never verify itself, and
+  contradictions are preserved with their competing values intact.
 - **Honest data** — PostgreSQL/Redis backends and embedding creation
   are never claimed working (interfaces exist, constructors refuse);
   performance claims come from measured runs with the environment
