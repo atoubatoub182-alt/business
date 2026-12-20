@@ -36,3 +36,31 @@ Final regression: 2,611 collected, 2,610 passed, one skipped (same reason as
 baseline). Experiment result configuration hash now uses the resolved snapshot.
 No Phase 3 paper, background-monitoring, AI, full integration or benchmark
 completion is claimed.
+
+## Git reconciliation and latest continuation
+
+The originally reported untracked tree was compared against fetched
+`6b4936251abfcc79119080eb4b4ce31baa916156`: 478 common files were identical,
+two differed only in test-clock anchors, and 36 Phase 3 files were local-only;
+no remote files were missing locally. A verified working-tree archive was
+created at `/tmp/omar-phase3-recovery-1797798568400572343/working-tree.tar`
+(516 files, SHA-256
+`5c9db407cb4134757acab458d41212f1bbf814a789cd37f0495b3bb6761f9832`).
+The `/tmp` recovery location is ephemeral and must not be relied on across
+sandbox replacement. Exclusions were Git metadata, virtual environments and
+generated cache/build directories. The archived inventory includes checksums.
+
+Integration commit `36f9ec00b518526c9e801d86f2e715d8226c93b3` has `6b49362`
+as its parent and contains the preserved working-tree contents. The current
+branch was advanced only after verifying ancestry and exact tree equality; no
+working files were overwritten and no history was rewritten. An integrated
+full-suite run succeeded with the same single documented skip. The earlier
+statements above about the current HEAD, untracked source and blocked local
+integration describe the pre-reconciliation audit, not the current checkout.
+Remote publication remains a separate step.
+
+Strict experiment reproduction now fails closed because complete manifests
+are not yet implemented. Monte Carlo checks reject invalid equity/returns,
+invalid shocks and numerical overflow; independent expected-value tests were
+added. These changes do not resolve the remaining manifest, temporal, paper,
+monitoring, AI or integration gaps listed above.

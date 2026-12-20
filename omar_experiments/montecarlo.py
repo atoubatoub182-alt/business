@@ -81,6 +81,24 @@ def _curve_stats(curve: Sequence[float]) -> dict[str, float]:
             "terminal": end}
 
 
+def _equity_curve(values: Sequence[float], *, minimum: int) -> list[float]:
+    if len(values) < minimum or len(values) > MAX_SERIES:
+        raise MonteCarloError(f"curve length must be in [{minimum}, {MAX_SERIES}]")
+    curve = [float(value) for value in values]
+    if any(not math.isfinite(value) or value <= 0 for value in curve):
+        raise MonteCarloError("equity values must be finite and positive")
+    return curve
+
+
+def _compound(equity: float, period_return: float) -> float:
+    if not math.isfinite(period_return) or period_return < -1:
+        raise MonteCarloError("scenario return must be finite and at least -100%")
+    result = equity * (1.0 + period_return)
+    if not math.isfinite(result):
+        raise MonteCarloError("scenario equity overflow")
+    return result
+
+
 class MonteCarloService:
     def bootstrap_returns(self, returns: Sequence[float], *,
                           samples: int = 1000, seed: int = 42,
@@ -110,7 +128,6 @@ class MonteCarloService:
         terminals: list[float] = []
         mdds: list[float] = []
         for _ in range(samples):
-            curve = [initial_equity]
             eq = initial_equity
             peak = initial_equity
             mdd = 0.0
@@ -121,8 +138,7 @@ class MonteCarloService:
                     if drawn >= n:
                         break
                     r = returns[(start + j) % n]
-                    eq *= (1.0 + r)
-                    curve.append(eq)
+                    eq = _compound(eq, r)
                     peak = max(peak, eq)
                     if peak > 0:
                         mdd = min(mdd, eq / peak - 1.0)
@@ -140,7 +156,7 @@ class MonteCarloService:
             method="block_bootstrap", seed=seed, samples=samples,
             block_length=block_length,
             statistics={
-                "terminal_mean": sum(terminals) / samples,
+                "terminal_mean": sum(x / samples for x in terminals),
                 "terminal_min": st[0], "terminal_max": st[-1],
                 "mdd_mean": sum(mdds) / samples,
                 "mdd_worst": ds[0],
@@ -180,13 +196,21 @@ class MonteCarloService:
         if len(equity_curve) < 5 or len(equity_curve) > MAX_SERIES:
             raise MonteCarloError(
                 f"curve length must be in [5, {MAX_SERIES}]")
-        if vol_multiplier <= 0 or vol_multiplier > 10:
+        if not math.isfinite(vol_multiplier) or vol_multiplier <= 0 or vol_multiplier > 10:
             raise MonteCarloError(
                 "vol_multiplier must be in (0, 10]")
+        if not math.isfinite(cost_delta_bps) or cost_delta_bps < 0:
+            raise MonteCarloError("cost delta must be finite and non-negative")
+        if (shock_return is None) != (shock_at is None):
+            raise MonteCarloError("shock return and index must be provided together")
+        if shock_return is not None and (not math.isfinite(shock_return) or shock_return < -1):
+            raise MonteCarloError("shock return must be finite and at least -100%")
+        base = _equity_curve(equity_curve, minimum=5)
+        if shock_at is not None and (not isinstance(shock_at, int) or not 0 <= shock_at < len(base) - 1):
+            raise MonteCarloError("shock index outside curve")
         rng = random.Random(seed)
-        base = [float(x) for x in equity_curve]
         returns = [base[i] / base[i - 1] - 1.0
-                   for i in range(1, len(base)) if base[i - 1]]
+                   for i in range(1, len(base))]
         if not returns:
             raise MonteCarloError("curve produced no returns")
         cost_per = cost_delta_bps / 10_000.0
@@ -204,7 +228,7 @@ class MonteCarloService:
                 if shock_return is not None and shock_at is not None \
                         and i == shock_at:
                     rr += shock_return
-                eq *= (1.0 + rr)
+                eq = _compound(eq, rr)
                 peak = max(peak, eq)
                 if peak > 0:
                     mdd = min(mdd, eq / peak - 1.0)
@@ -225,7 +249,7 @@ class MonteCarloService:
             method="scenario_perturb", seed=seed,
             samples=samples, block_length=0,
             statistics={
-                "terminal_mean": sum(terminals) / samples,
+                "terminal_mean": sum(x / samples for x in terminals),
                 "terminal_min": st[0], "terminal_max": st[-1],
                 "mdd_worst": ds[0],
                 "mdd_mean": sum(mdds) / samples,
@@ -247,17 +271,15 @@ class MonteCarloService:
         (deterministic, no RNG)."""
         if len(cost_bps_grid) > 11:
             raise BoundsError("cost grid capped at 11 points")
-        base = [float(x) for x in equity_curve]
-        if len(base) < 2:
-            raise MonteCarloError("curve too short")
+        base = _equity_curve(equity_curve, minimum=2)
+        if any(not math.isfinite(bps) or bps < 0 for bps in cost_bps_grid):
+            raise MonteCarloError("costs must be finite and non-negative")
         out: list[dict[str, Any]] = []
         for bps in cost_bps_grid:
             eq = base[0]
             for i in range(1, len(base)):
-                if base[i - 1] == 0:
-                    continue
                 r = base[i] / base[i - 1] - 1.0
-                eq *= (1.0 + r - bps / 10_000.0)
+                eq = _compound(eq, r - bps / 10_000.0)
             out.append({"cost_bps": bps, "terminal_equity": eq,
                         "total_return": eq / base[0] - 1.0})
         return {"rows": out,

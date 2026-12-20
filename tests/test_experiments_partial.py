@@ -62,3 +62,11 @@ def test_persisted_result_config_hash_matches_final_record(experiments):
     record = experiments.run(create(experiments).experiment_id)
     assert record.result['config_hash'] == record.config_hash()
     assert experiments.get(record.experiment_id).result['config_hash'] == record.config_hash()
+
+
+def test_strict_reproduction_rejects_incomplete_inputs_before_clone(experiments):
+    record = experiments.run(create(experiments).experiment_id)
+    before = len(experiments.list())
+    with pytest.raises(ExperimentError, match='complete input manifest'):
+        experiments.reproduce(record.experiment_id, require_complete=True)
+    assert len(experiments.list()) == before

@@ -261,8 +261,13 @@ class ExperimentService:
         return "cancelled"
 
     # ---------------------------------------------------- reproduce
-    def reproduce(self, experiment_id: str) -> dict[str, Any]:
-        """Re-run an experiment and verify deterministic equality."""
+    def reproduce(self, experiment_id: str, *,
+                  require_complete: bool = False) -> dict[str, Any]:
+        """Compare observed replay inputs; optionally require a complete manifest.
+
+        Current manifests are incomplete, so strict replay fails before
+        starting another backtest rather than certifying reproducibility.
+        """
         rec = self.get(experiment_id)
         if rec is None:
             raise ExperimentError(
@@ -270,6 +275,8 @@ class ExperimentService:
         if rec.status != "succeeded":
             raise ExperimentError(
                 "only succeeded experiments can be reproduced")
+        if require_complete:
+            raise ExperimentError("full reproduction requires a complete input manifest; verification is not implemented")
         clone = self.create(
             name=f"{rec.name} [reproduce]",
             strategy_id=rec.strategy_id,

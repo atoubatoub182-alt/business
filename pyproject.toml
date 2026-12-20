@@ -26,7 +26,11 @@ test = ["pytest>=7"]
 
 [tool.setuptools.packages.find]
 include = ["omar_core*", "omar_ai*", "omar_data*",
-            "omar_acquire*", "omar_evidence*", "omar_memory*"]
+            "omar_acquire*", "omar_evidence*", "omar_memory*",
+            "omar_background*", "omar_finance*", "omar_market*",
+            "omar_analysis*", "omar_news*", "omar_research*",
+            "omar_intelligence*", "omar_quant*", "omar_backtest*",
+            "omar_experiments*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

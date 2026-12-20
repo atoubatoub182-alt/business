@@ -9,3 +9,10 @@ A reproduction compares the observed-input hash as well as the decision-window s
 Corporate-action price adjustment is restricted to actions no later than the end of the backtest; failures to load or adjust actions are not silently ignored. This does **not** solve look-ahead within the backtest: a split later in the evaluation period may affect earlier adjusted prices. Features use raw prices while execution uses adjusted prices; split accounting and dividend timing are not fully validated. Outputs explicitly warn about these defects and must not be represented as temporally sound or suitable for investment decisions.
 
 The market data contracts do not prove when a bar, corporate action, revision or provider correction became available. They cannot support a claim of strict point-in-time integrity. Missing market availability information is not currently a general fail-closed gate. Fundamental/news/macro feature inputs are not fully integrated into the backtest engine. Refer to `phase3-continuation-matrix.md` for the remaining work.
+
+`ExperimentService.reproduce(id, require_complete=True)` now fails before
+creating a replay because complete manifest verification is not implemented.
+The default remains an observed-input comparison and must not be interpreted as
+a guarantee. Current numerical stress simulations also reject non-finite,
+non-positive or otherwise invalid equity inputs, returns below -100%, and
+compounding overflow rather than silently emitting meaningless outcomes.
