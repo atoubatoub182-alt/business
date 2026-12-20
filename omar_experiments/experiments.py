@@ -423,6 +423,8 @@ class ExperimentService:
 
     def _build_config(self, rec: ExperimentRecord):
         from omar_backtest import BacktestConfig, ExecutionConfig
+        if not isinstance(rec.sim_config.get("require_point_in_time", False), bool):
+            raise ExperimentError("require_point_in_time must be a boolean")
         exec_cfg = ExecutionConfig.from_dict(
             {**rec.cost_model,
              **rec.sim_config.get("execution", {})})
@@ -440,6 +442,7 @@ class ExperimentService:
             risk_free=float(rec.sim_config.get("risk_free", 0.0)),
             benchmark_id=str(rec.sim_config.get("benchmark_id", "")),
             random_seed=rec.random_seed,
+            require_point_in_time=rec.sim_config.get("require_point_in_time", False),
             max_bars=int(rec.sim_config.get("max_bars", 5000)))
 
     def _set(self, experiment_id: str, **changes: Any) -> None:

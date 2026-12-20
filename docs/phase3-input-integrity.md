@@ -1,6 +1,6 @@
 # Phase 3 observed-input integrity (partial)
 
-A backtest continues to record its decision-window dataset snapshot. Its result also contains `snapshot.input_manifest`, an `observed-inputs-v1` manifest. It hashes ordered raw bars including the loaded warm-up period, computed feature rows, corporate-action records observed at capture time, strategy definition, simulation configuration and feature definitions. The manifest records the feature and software versions and excludes the snapshot ID from the configuration component, because a database pointer is not content.
+A backtest continues to record its decision-window dataset snapshot. Its result also contains `snapshot.input_manifest`, an `observed-inputs-v2` manifest. It hashes ordered raw bars including the loaded warm-up period, computed feature rows, corporate-action records observed at capture time, strategy definition, simulation configuration and feature definitions. The manifest records the feature and software versions and excludes the snapshot ID from the configuration component, because a database pointer is not content.
 
 The digest is computed from compact sorted-key JSON, using exact Python float serialization and decimal strings. Non-finite values are rejected. Timestamps are recorded as supplied by the underlying data contracts; equivalent timestamp spellings are not normalized. This is a versioned **observed input** fingerprint, not a complete or atomic data snapshot. It does not persist all source observations independently of mutable databases and cannot ensure that the bars, feature rows and action records were read atomically. Action records can change between capture and use. Arbitrary external trading-calendar behavior, point-in-time instrument metadata, universe membership, corporate-action announcement time, availability and revisions are not captured or verified. Consequently `complete` is always false and `missing_or_unverified` explains the gaps. A matching fingerprint and output do not establish full reproducibility or temporal correctness.
 
@@ -16,3 +16,11 @@ The default remains an observed-input comparison and must not be interpreted as
 a guarantee. Current numerical stress simulations also reject non-finite,
 non-positive or otherwise invalid equity inputs, returns below -100%, and
 compounding overflow rather than silently emitting meaningless outcomes.
+
+`observed-inputs-v2` adds explicit descriptors for the legacy action, price and
+accounting methodology; unavailable currency/unit, identity and calendar
+versions remain documented gaps. A v1 fingerprint is not comparable to a v2
+fingerprint even with identical bars. A strict point-in-time backtest can be
+requested with `require_point_in_time=True`, but is currently rejected before
+loading data: historical availability and revision history are unavailable.
+See `phase3-corporate-actions-and-price-scales.md` for the detailed audit.

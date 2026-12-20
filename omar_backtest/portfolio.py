@@ -95,10 +95,15 @@ class Portfolio:
         if fill.simulation_mode != "simulation":
             raise AccountingError(
                 "refusing non-simulation fill")
-        if fill.quantity <= 0 or fill.price < 0:
+        if (not fill.quantity.is_finite() or not fill.price.is_finite()
+                or not fill.fee.is_finite() or fill.quantity <= 0
+                or fill.price < 0 or fill.fee < 0):
             raise AccountingError(
-                "fill needs positive quantity and ≥0 price",
+                "fill requires finite positive quantity, non-negative price and fee",
                 context={"qty": str(fill.quantity)})
+        if fill.side == "buy" and fill.quantity * fill.price + fill.fee > self.cash:
+            raise AccountingError("cash went negative — execution constraint violated",
+                                  context={"cash": str(self.cash)})
         pos = self.positions.setdefault(
             fill.instrument_id, Position(fill.instrument_id))
         notional = fill.quantity * fill.price
@@ -147,6 +152,9 @@ class Portfolio:
     # ---------------------------------------------------- cash events
     def apply_dividend(self, instrument_id: str,
                        amount_per_share: Decimal, ts: str) -> None:
+        if not amount_per_share.is_finite() or amount_per_share < 0:
+            raise AccountingError("dividend amount must be finite and non-negative",
+                                  context={"instrument_id": instrument_id, "ts": ts})
         pos = self.positions.get(instrument_id)
         if pos is None or pos.quantity <= 0:
             return
@@ -162,15 +170,19 @@ class Portfolio:
     def apply_split(self, instrument_id: str, ratio: Decimal,
                     ts: str) -> None:
         """ratio > 1 → more shares (2:1 split = ratio 2)."""
-        if ratio <= 0:
-            raise AccountingError("split ratio must be > 0")
+        if not ratio.is_finite() or ratio <= 0:
+            raise AccountingError("split ratio must be finite and > 0",
+                                  context={"instrument_id": instrument_id, "ts": ts})
         pos = self.positions.get(instrument_id)
         if pos is None or pos.quantity <= 0:
             return
-        pos.quantity = (pos.quantity * ratio).quantize(
-            D("0.00000001"))
-        pos.avg_price = (pos.avg_price / ratio).quantize(
-            D("0.00000001"))
+        new_qty = (pos.quantity * ratio).quantize(D("0.00000001"))
+        new_avg = (pos.avg_price / ratio).quantize(D("0.00000001"))
+        if new_qty <= 0:
+            raise AccountingError("split quantity rounds to zero; cash-in-lieu is unsupported",
+                                  context={"instrument_id": instrument_id, "ts": ts})
+        pos.quantity = new_qty
+        pos.avg_price = new_avg
         self.events.append({
             "kind": "split", "ts": ts,
             "instrument_id": instrument_id,
@@ -259,18 +271,39 @@ class Portfolio:
                          for p in self.positions.values())
         total_div = sum(p.dividends_received
                         for p in self.positions.values())
-        # position quantities must equal net fill quantities
+        # Replay ordered quantity-changing ledger events. Raw fill totals alone
+        # are not comparable to quantities after a split or reverse split.
         net: dict[str, Decimal] = {}
-        for f in self.fills:
-            sign = D("1") if f.side == "buy" else D("-1")
-            net[f.instrument_id] = (net.get(f.instrument_id, D("0"))
-                                    + sign * f.quantity)
-        for iid, pos in self.positions.items():
-            if net.get(iid, D("0")) != pos.quantity:
+        fill_index = 0
+        for event in self.events:
+            kind = event.get("kind")
+            iid = event.get("instrument_id", "")
+            if kind == "fill":
+                if fill_index >= len(self.fills):
+                    raise AccountingError("fill history has missing fill")
+                f = self.fills[fill_index]
+                if (iid != f.instrument_id or event.get("side") != f.side
+                        or D(event["qty"]) != f.quantity):
+                    raise AccountingError("fill history differs from ledger events")
+                fill_index += 1
+                sign = D("1") if f.side == "buy" else D("-1")
+                net[iid] = net.get(iid, D("0")) + sign * f.quantity
+            elif kind == "split":
+                ratio = D(event["ratio"])
+                if not ratio.is_finite() or ratio <= 0:
+                    raise AccountingError("invalid split in ledger")
+                net[iid] = (net.get(iid, D("0")) * ratio).quantize(D("0.00000001"))
+                if net[iid] != D(event["qty_after"]):
+                    raise AccountingError("split ledger quantity mismatch")
+        if fill_index != len(self.fills):
+            raise AccountingError("fill history differs from ledger events")
+        for iid in net.keys() | self.positions.keys():
+            actual = self.positions[iid].quantity if iid in self.positions else D("0")
+            if net.get(iid, D("0")) != actual:
                 raise AccountingError(
-                    f"position {iid} does not match fill history",
+                    f"position {iid} does not match fill history and split ledger",
                     context={"expected": str(net.get(iid, D("0"))),
-                             "actual": str(pos.quantity)})
+                             "actual": str(actual)})
         return {
             "ok": True, "equity": str(eq),
             "realized": str(total_realized),

@@ -240,3 +240,18 @@ class TestFeatures:
         assert len(a) == len(b) == 25
         # different series → different values (not shared cache)
         assert a[-1].value != b[-1].value
+
+
+def test_identical_prices_do_not_cross_instrument_feature_cache(qstack):
+    eng, _ = qstack
+    first = 'equity:XNAS:NVDA'
+    second = 'equity:XNAS:AAPL'
+    _ingest(eng, first, 'NVDA', 25)
+    _ingest(eng, second, 'AAPL', 25)
+    feats = service(eng, 'quant.features')
+    definition = FeatureDef(name='f_sma_close_5', kind='sma', params={'window': 5})
+    a = feats.compute(first, [definition])
+    b = feats.compute(second, [definition])
+    assert a and b and a[-1].value == b[-1].value
+    assert all(value.instrument_id == first for value in a)
+    assert all(value.instrument_id == second for value in b)

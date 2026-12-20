@@ -70,3 +70,10 @@ def test_strict_reproduction_rejects_incomplete_inputs_before_clone(experiments)
     with pytest.raises(ExperimentError, match='complete input manifest'):
         experiments.reproduce(record.experiment_id, require_complete=True)
     assert len(experiments.list()) == before
+
+
+def test_experiment_forwards_strict_point_in_time_without_downgrade(experiments):
+    record = experiments.create(name='strict', strategy_id='trend', template='trend_following', params={'fast': 5, 'slow': 20}, universe=[IID], start='2025-01-15T00:00:00+00:00', end='2025-04-01T00:00:00+00:00', sim_config={'require_point_in_time': True})
+    with pytest.raises(ExperimentError, match='strict point-in-time'):
+        experiments.run(record.experiment_id)
+    assert experiments.get(record.experiment_id).status == 'failed'

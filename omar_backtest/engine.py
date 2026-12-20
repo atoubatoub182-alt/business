@@ -63,6 +63,7 @@ class BacktestConfig:
     benchmark_id: str = ""
     random_seed: int = 0             # reserved (deterministic runs)
     max_bars: int = 5_000            # bounded historical range
+    require_point_in_time: bool = False  # fail closed until availability is verifiable
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -77,6 +78,7 @@ class BacktestConfig:
             "benchmark_id": self.benchmark_id,
             "random_seed": self.random_seed,
             "max_bars": self.max_bars,
+            "require_point_in_time": self.require_point_in_time,
         }
 
 
@@ -136,6 +138,14 @@ class BacktestEngine:
     # ------------------------------------------------------------ run
     def run(self, strategy: StrategySpec,
             config: BacktestConfig) -> BacktestResult:
+        # Fail before reading any data or creating a snapshot. Current bar
+        # and action contracts cannot establish historical availability or
+        # revision state; never silently downgrade a strict request.
+        if config.require_point_in_time:
+            raise BacktestError(
+                "strict point-in-time simulation unavailable: historical "
+                "bar and corporate-action availability/revisions are unverified",
+                context={"category": "missing_historical_availability"})
         # ---- 0. validate everything up front --------------------
         report = validate_spec(strategy)
         if not report.ok:
@@ -572,14 +582,29 @@ class BacktestEngine:
             actions = self._actions.list(inst)
         except Exception as exc:
             raise BacktestError("corporate-action lookup failed") from exc
+        eligible: dict[tuple[str, str], Any] = {}
         for a in actions:
             ex = str(getattr(a, "ex_date", "") or "")
-            key = (inst, ex + ":" + str(a.action_type))
-            if not ex or ex > ts or key in applied:
+            at = getattr(a.action_type, "value", str(a.action_type))
+            if not ex:
+                raise BacktestError(
+                    f"corporate action for {inst} has no effective time",
+                    context={"instrument_id": inst, "action_type": at,
+                             "category": "missing_effective_time"})
+            if ex > ts:
                 continue
-            at = getattr(a.action_type, "value",
-                         str(a.action_type))
-            if at == "dividend" and a.amount:
+            event_key = (ex, at)
+            if event_key in eligible and eligible[event_key] != a:
+                raise BacktestError(
+                    f"ambiguous corporate actions for {inst} at {ex}: {at}",
+                    context={"instrument_id": inst, "action_type": at,
+                             "effective_time": ex, "category": "conflicting_actions"})
+            eligible[event_key] = a
+        for (ex, at), a in eligible.items():
+            key = (inst, ex + ":" + str(a.action_type))
+            if key in applied:
+                continue
+            if at == "dividend" and a.amount is not None:
                 before = portfolio.cash
                 portfolio.apply_dividend(
                     inst, D(str(a.amount)), ts)
@@ -590,8 +615,8 @@ class BacktestEngine:
                     "type": "dividend",
                     "amount": str(a.amount),
                     "cash_delta": str(portfolio.cash - before)})
-            else:
-                # splits handled by the adjusted price scale
+            elif at in ("split", "reverse_split"):
+                # Legacy adjusted-price accounting; not point-in-time safe.
                 applied.add(key)
                 audit.append({
                     "stage": "corporate_action", "ts": ts,
@@ -599,6 +624,12 @@ class BacktestEngine:
                     "type": at,
                     "handling": "split back-adjusted price scale "
                                 "(portfolio qty unchanged)"})
+            else:
+                raise BacktestError(
+                    f"unsupported corporate action {at!r} for {inst} at {ex}",
+                    context={"category": "unsupported_corporate_action",
+                             "instrument_id": inst, "action_type": at,
+                             "effective_time": ex})
 
     def _persist(self, result: BacktestResult,
                  ref: SnapshotRef) -> None:

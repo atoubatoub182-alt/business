@@ -85,8 +85,8 @@ class FeatureService:
         if not bars:
             return []
         fp = self._rows_fingerprint(bars)
-        key = (fp, tuple(d.fingerprint for d in defs),
-               self.ENGINE_VERSION)
+        key = (instrument_id, interval, fp,
+               tuple(d.fingerprint for d in defs), self.ENGINE_VERSION)
         hit = self._cache.get(key)
         if hit is not None:
             self._cache.move_to_end(key)

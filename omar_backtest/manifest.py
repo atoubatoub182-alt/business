@@ -56,14 +56,24 @@ def build_input_manifest(*, bars: Mapping[str, Sequence[Any]],
         'simulation_config': _digest(effective_config),
         'feature_definitions': _digest(list(feature_definitions)),
     }
-    metadata = {'version': 'observed-inputs-v1', 'warmup_start': warmup_start,
+    metadata = {'version': 'observed-inputs-v2', 'warmup_start': warmup_start,
                 'feature_version': feature_version, 'software_version': software_version,
+                'methodology': {
+                    'price_convention': 'source convention unverified; feature rows raw; execution uses legacy split back-adjustment',
+                    'corporate_action_time': 'effective ex-date only; announcement and revision availability unverified',
+                    'accounting': 'legacy-simulation-portfolio-v1; decimal 8-place position rounding',
+                    'currency_units': 'not verified for all inputs',
+                    'calendar_version': 'unavailable',
+                    'instrument_identity_version': 'unavailable',
+                },
                 'components': components}
     missing = [
         'historical publication and revision availability',
         'point-in-time instrument metadata and universe membership',
         'trading calendar content and external execution dependencies',
         'corporate-action announcement availability and accounting verification',
+        'price-adjustment state, units and currency conversion inputs',
+        'corporate-action revision history and source knowledge times',
         'complete effective input capture and atomicity',
     ]
     if action_error:

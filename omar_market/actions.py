@@ -4,6 +4,7 @@ back-adjustment of historical price series."""
 from __future__ import annotations
 
 import threading
+import math
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
@@ -31,11 +32,11 @@ class CorporateActionService:
             raise MarketDataError(
                 "instrument_id and ex_date are required")
         if at in (ActionType.SPLIT, ActionType.REVERSE_SPLIT):
-            if not ratio or ratio <= 0:
+            if ratio is None or not math.isfinite(ratio) or ratio <= 0:
                 raise MarketDataError(
                     "split requires a positive ratio",
                     context={"action_type": at.value})
-        if at is ActionType.DIVIDEND and (amount is None or amount < 0):
+        if at is ActionType.DIVIDEND and (amount is None or not math.isfinite(amount) or amount < 0):
             raise MarketDataError(
                 "dividend requires a non-negative amount",
                 context={"amount": str(amount)})
@@ -95,6 +96,14 @@ class CorporateActionService:
         adjusted = raw × factor. Dividends are NOT applied (price
         series only — total-return adjustment is explicitly out of
         scope here and reported as such)."""
+        if any(b.instrument_id != instrument_id for b in bars):
+            raise MarketDataError("bar instrument does not match adjustment instrument",
+                                  context={"instrument_id": instrument_id})
+        if any("split_adjusted" in b.flags for b in bars):
+            raise MarketDataError(
+                "cannot split-adjust already split-adjusted bars",
+                context={"instrument_id": instrument_id,
+                         "category": "duplicate_adjustment"})
         splits = [s for s in self.splits(instrument_id)
                   if s.ex_date and (not through or s.ex_date <= through)]
         if not splits:

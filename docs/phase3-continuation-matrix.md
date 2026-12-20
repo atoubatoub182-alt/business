@@ -64,3 +64,22 @@ are not yet implemented. Monte Carlo checks reject invalid equity/returns,
 invalid shocks and numerical overflow; independent expected-value tests were
 added. These changes do not resolve the remaining manifest, temporal, paper,
 monitoring, AI or integration gaps listed above.
+
+## Corporate-action safety continuation
+
+Baseline checkout `14806a3` matched the remote and was clean. The existing
+remote commit is the durable recovery point for the tracked tree; a verified
+Git bundle was additionally created at
+`/home/user/omar-recovery/phase3-before-14806a3.bundle` (sandbox-local, not
+assured durable). Its SHA-256 is
+`5415758f18a39c5d63c217b286cf53b0781dd6935f2b30d9f98797b33dd87507`.
+No untracked files or nonempty ignored data directories were present.
+
+The current implementation adds a strict point-in-time fail-closed gate,
+rejects certain marked duplicate adjustments and unsupported action types,
+fixes split-aware quantity reconciliation, validates action terms, and fixes
+cross-instrument feature cache attribution. The observed manifest records
+incomplete methodology descriptors. These are safeguards, not completion of
+as-of revisions, price conventions, economic entitlement or replay. See
+`phase3-corporate-actions-and-price-scales.md`; all related matrix entries
+remain **Partial**.
