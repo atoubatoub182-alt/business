@@ -153,11 +153,16 @@ class TestAsOfFacts:
 class TestEntityAsOf:
     def test_entity_snapshot(self, env):
         _, mod, ids = env
-        # entities are created "now" (real clock) → view at ts(3000)
-        view = mod.reconstruct_as_of(ids["apple"], ts(3000))
+        # entities are created on the real wall clock → the as-of view
+        # must be anchored to the real clock too (fixed ts() anchors
+        # rot once the wall clock passes them — the view must be a
+        # time strictly after creation, which this asserts forever)
+        at = (datetime.now(timezone.utc) + timedelta(minutes=5)
+              ).isoformat(timespec="seconds")
+        view = mod.reconstruct_as_of(ids["apple"], at)
         assert view["entity_known"] is True
         assert view["fact_count"] >= 1
-        assert view["as_of"] == ts(3000)
+        assert view["as_of"] == at
 
     def test_entity_created_after_as_of(self, env):
         _, mod, ids = env

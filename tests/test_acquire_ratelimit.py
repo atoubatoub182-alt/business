@@ -55,7 +55,11 @@ class TestBurstThrottle:
         assert ei.value.retry_after >= 25.0
 
     def test_blocking_wait_until_block_expires(self):
-        t = [100.0]
+        # the fake clock's origin must match the real monotonic origin:
+        # `deadline` is a real monotonic timestamp, so a fixed origin
+        # (e.g. 100.0) breaks on freshly-booted hosts where monotonic
+        # uptime is still below it
+        t = [time.monotonic()]
         rl = RateLimiter(clock=lambda: t[0])
         rl.configure("p", _spec())
         rl.penalize("p", 0.05)
