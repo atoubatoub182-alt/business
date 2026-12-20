@@ -26,15 +26,34 @@ seams, no duplicated engines:
 | `omar_finance` | `finance.core` | A (instruments, asset classes, money, calendars, provider capability declarations) | `finance.instruments`, `finance.calendars`, `finance.capabilities` |
 | `omar_market` | `market.data` | B (OHLCV, normalization, quality, availability, corporate actions) | `market.bars`, `market.quality`, `market.actions`, `market.availability` |
 | `omar_analysis` | `analysis.engine` | C+D+E+F (fundamentals, technicals, valuation, macro) | `analysis.fundamentals`, `analysis.technical`, `analysis.valuation`, `analysis.macro` |
-| `omar_news` | `news.intelligence` | G (ingestion, extraction, classification, dedup, timelines) | `news.articles`, `news.events` |
-| `omar_research` | `research.engine` | H+17 (screening, research objects, orchestration, reports) | `research.screening`, `research.orchestrator`, `research.reports` |
-| `omar_intelligence` | `intelligence.research` | I+J (agents, synthesis; radar/ripple/x-ray/trap/what-if/time-machine/mirror/stress/mission-control) | `intelligence.agents`, `intelligence.features`, `intelligence.mission_control` |
+| `omar_news` | `news.intelligence` | G (ingestion, extraction, classification, dedup, timelines) | `news.intelligence`, `news.sources`, `news.alerts`, `news.coverage` |
+| `omar_research` | `research.engine` | H+17 (screening, research objects, orchestration, reports) | `research.screening`, `research.objects`, `research.orchestrator`, `research.reports` |
+| `omar_intelligence` | `intelligence.research` | I+J (8 agents + synthesis; radar/ripple/xray/trap/whatif/timemachine/mirror/stress) | `intelligence.agents`, `intelligence.service`, `intelligence.features`, `intelligence.mission_control` |
 
 Dependency DAG (no cycles):
 `finance → (data, acquire-types, evidence?, memory?)`;
 `market → finance`; `analysis → market+finance`;
 `news → finance+acquire`; `research → market+analysis+news+finance+background`;
 `intelligence → research+ai`.
+
+## Cross-cutting integration (implemented + tested)
+
+| Seam | How Phase 2 uses it | Test |
+|------|---------------------|------|
+| Memory | instrument ↔ entity linkage at registration; `research.report_published` facts; `intelligence.mission_status` facts | `tests/test_phase2_integration.py` |
+| Evidence | identity provenance claims (Group A); per-report `research_report` provenance claim in `report.evidence_refs` | `tests/test_phase2_integration.py` |
+| Background | `research.orchestrator.submit_workflow` → `background.engine` (`research.workflow` handler registered at admission, `payload, context` signature) | `tests/test_phase2_integration.py` |
+| AI | all agent runs through `ai.inference`; budget stop checked at service boundary AND inside `complete` | `tests/test_intelligence_agents.py`, `tests/test_phase2_security.py` |
+| Capabilities | `finance.capabilities.status_report()` declares per-provider `live_status: UNVERIFIED` offline (no live probes) | `tests/test_phase2_integration.py` |
+
+## Docs ↔ code
+
+`tests/test_phase2_docs_match.py` asserts the documented ids
+(14 report sections, 8 agents, 8 features, service names) exist in
+the implementation, and `docs/phase2-report-sections.md` +
+`docs/phase2-intelligence.md` describe the shipped behaviour.
+
+Offline examples: `examples/` (4 scripts + README), all network-free.
 
 ## Key decisions
 

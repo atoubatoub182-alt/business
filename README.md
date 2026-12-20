@@ -5,6 +5,25 @@ Data Infrastructure (Phase 1.3) + Data Acquisition Engine
 (Phase 1.4) + Evidence & Truth Infrastructure (Phase 1.5) —
 implemented, integrated and tested.**
 
+**Phase 2 (unified financial intelligence platform) implemented on
+top of Phase 1 — six packages, no second frameworks:** `omar_finance`
+(canonical instruments, Decimal money, market calendars, provider
+capability declarations), `omar_market` (normalized OHLCV with raw
+preservation, conflict accounting, measurable quality, explicit
+availability, corporate actions), `omar_analysis` (explicit-formula
+fundamentals, look-ahead-free technicals, valuations with visible
+assumptions, classified macro relationships), `omar_news`
+(normalization, dedup, entity extraction, sentiment with abstention,
+confirmed-vs-rumor event classes, clustering/timeline, coverage,
+alerts, archive), `omar_research` (composable AND/OR/NOT screening
+with PASS/FAIL/UNEVALUABLE, evidence-based Shariah, research objects,
+workflow orchestration, **14-section reports**), and
+`omar_intelligence` (8 specialist agents strictly on `omar_ai` with a
+non-bypassable budget, disagreement-preserving synthesis, 8 advanced
+features: radar/ripple/xray/trap/whatif/timemachine/mirror/stress,
+mission control). See `docs/phase2-final-report.md` for the full
+20-section report and `examples/` for offline runnable walkthroughs.
+
 `omar_core` is the foundational runtime every AI OMAR Ω subsystem
 builds on; `omar_ai` is the Phase 1.2 AI layer (provider architecture
 with GPT-6 Astra integration, model routing, prompt/context/structured
