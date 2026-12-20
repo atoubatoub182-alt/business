@@ -184,13 +184,14 @@ class OptimizationService:
                 random_seed=i)
             exp = self._experiments.run(exp.experiment_id)
             m = exp.result.get("metrics", {})
+            evaluable = exp.result.get("status") == "ok"
             rows.append({
                 "param_value": d,
                 "base_value": base_value,
-                "metric": m.get(metric, {}).get("value"),
+                "metric": m.get(metric, {}).get("value") if evaluable else None,
                 "experiment_id": exp.experiment_id,
-                "unevaluable": m.get(metric, {}).get(
-                    "unevaluable_reason", ""),
+                "unevaluable": (m.get(metric, {}).get("unevaluable_reason", "")
+                                if evaluable else "backtest result is unevaluable"),
             })
         values = [r["metric"] for r in rows
                   if isinstance(r["metric"], (int, float))]
@@ -254,13 +255,14 @@ class OptimizationService:
                     "error": f"{type(exc).__name__}: {exc}"})
                 continue
             m = exp.result.get("metrics", {})
+            evaluable = exp.result.get("status") == "ok"
             result.experiment_ids.append(exp.experiment_id)
             result.rows.append({
                 "params": dict(params),
                 "experiment_id": exp.experiment_id,
-                "metric": m.get(metric, {}).get("value"),
-                "unevaluable": m.get(metric, {}).get(
-                    "unevaluable_reason", ""),
+                "metric": m.get(metric, {}).get("value") if evaluable else None,
+                "unevaluable": (m.get(metric, {}).get("unevaluable_reason", "")
+                                if evaluable else "backtest result is unevaluable"),
                 "total_return": m.get("total_return", {}).get(
                     "value"),
                 "max_drawdown": m.get("max_drawdown", {}).get(

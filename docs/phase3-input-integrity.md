@@ -24,3 +24,8 @@ fingerprint even with identical bars. A strict point-in-time backtest can be
 requested with `require_point_in_time=True`, but is currently rejected before
 loading data: historical availability and revision history are unavailable.
 See `phase3-corporate-actions-and-price-scales.md` for the detailed audit.
+
+The opt-in `revision_raw_research` path produces a v3 observed-input manifest
+with per-decision selected revision records. It is not complete or immutable,
+and strict point-in-time runs and complete reproduction remain disabled. See
+`phase3-revision-raw-research.md` for the explicit limitations.

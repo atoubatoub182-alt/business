@@ -82,3 +82,22 @@ def build_input_manifest(*, bars: Mapping[str, Sequence[Any]],
             'complete': False, 'missing_or_unverified': missing,
             'bar_count': sum(len(v) for v in bar_data.values()),
             'action_count': sum(len(v) for v in action_data.values())}
+
+
+def attach_revision_trace(manifest: dict[str, Any], trace: Sequence[Mapping[str, Any]]) -> None:
+    """Include observed as-of selections; never upgrade completeness."""
+    manifest['version'] = 'observed-inputs-v3-revision-research'
+    manifest['methodology'] = {
+        **manifest['methodology'],
+        'price_convention': 'caller asserted raw OHLCV; not independently verified',
+        'corporate_action_time': 'source availability and local ingestion as-of bar time; effective time separate',
+        'accounting': 'experimental raw-price split ledger; dividend and pending-order adjustments unsupported',
+    }
+    manifest['revision_trace'] = list(trace)
+    manifest['components']['as_of_revision_trace'] = _digest(list(trace))
+    manifest['observed_input_hash'] = _digest({
+        'version': manifest['version'], 'warmup_start': manifest['warmup_start'],
+        'feature_version': manifest['feature_version'],
+        'software_version': manifest['software_version'],
+        'methodology': manifest['methodology'], 'components': manifest['components'],
+    })

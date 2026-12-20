@@ -443,6 +443,8 @@ class ExperimentService:
             benchmark_id=str(rec.sim_config.get("benchmark_id", "")),
             random_seed=rec.random_seed,
             require_point_in_time=rec.sim_config.get("require_point_in_time", False),
+            corporate_action_method=rec.sim_config.get("corporate_action_method", "legacy_adjusted"),
+            price_convention=rec.sim_config.get("price_convention", "undeclared"),
             max_bars=int(rec.sim_config.get("max_bars", 5000)))
 
     def _set(self, experiment_id: str, **changes: Any) -> None:

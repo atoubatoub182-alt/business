@@ -32,3 +32,9 @@ feature path, immutable snapshots, action economic treatment, calendar and
 price-scale validation remain unfinished. The API is not a replacement for
 point-in-time verification, source provenance review, or the existing evidence
 system. No live providers have been verified.
+
+An opt-in `revision_raw_research` backtest path now queries revisions at each
+simulated decision bar. It is explicitly unevaluable, experimental and not
+strict: see `phase3-revision-raw-research.md`. The statement above that legacy
+backtesting does not consume these revisions remains true of the default legacy
+path; no legacy records were migrated.

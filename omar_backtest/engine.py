@@ -30,7 +30,7 @@ from omar_quant.expressions import materialise, parse, ternary
 from omar_quant.strategy import StrategySpec, validate_spec
 from omar_quant.types import FeatureDef, SnapshotRef
 
-from .manifest import build_input_manifest
+from .manifest import build_input_manifest, attach_revision_trace
 from .execution import (ExecutionConfig, ExecutionEngine, OrderStatus,
                         SimOrder)
 from .portfolio import Fill, Portfolio
@@ -64,6 +64,8 @@ class BacktestConfig:
     random_seed: int = 0             # reserved (deterministic runs)
     max_bars: int = 5_000            # bounded historical range
     require_point_in_time: bool = False  # fail closed until availability is verifiable
+    corporate_action_method: str = "legacy_adjusted"
+    price_convention: str = "undeclared"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -79,6 +81,8 @@ class BacktestConfig:
             "random_seed": self.random_seed,
             "max_bars": self.max_bars,
             "require_point_in_time": self.require_point_in_time,
+            "corporate_action_method": self.corporate_action_method,
+            "price_convention": self.price_convention,
         }
 
 
@@ -164,6 +168,19 @@ class BacktestEngine:
                 config.start >= config.end:
             raise BacktestError("start must precede end")
 
+        revision_raw = config.corporate_action_method == "revision_raw_research"
+        if config.corporate_action_method not in ("legacy_adjusted", "revision_raw_research"):
+            raise BacktestError("unknown corporate-action methodology")
+        if revision_raw and config.price_convention != "caller_asserted_raw_ohlcv":
+            raise BacktestError("revision raw research requires explicit caller_asserted_raw_ohlcv convention")
+        if not revision_raw and config.price_convention != "undeclared":
+            raise BacktestError("legacy adjusted methodology cannot assert a raw price convention")
+        if revision_raw and (self._actions is None or not callable(getattr(self._actions, "revisions_as_of", None))):
+            raise BacktestError("revision-aware action service unavailable")
+        if revision_raw and config.execution.fill_model != "next_bar_open":
+            raise BacktestError("revision raw research requires next-bar-open execution")
+        if revision_raw and (len(instruments) != 1 or config.interval != "1d" or config.benchmark_id):
+            raise BacktestError("revision raw research supports one daily USD instrument without benchmark")
         warnings: list[str] = list(report.warnings)
         if strategy.state != "validated" and \
                 strategy.state != "active":
@@ -188,24 +205,40 @@ class BacktestEngine:
             if not rows:
                 continue
             raw_bars_by_inst[inst] = list(rows)
-            rows = self._adjust(inst, rows, through=config.end)
+            if revision_raw:
+                if len(rows) > config.max_bars or len(rows) > 5000:
+                    raise BacktestError("revision raw history exceeds feature bar limit")
+                if any(b.instrument_id != inst or b.currency != "USD" for b in rows):
+                    raise BacktestError("revision raw research requires matching instruments and explicit USD bars")
+                if any(any(flag in ("split_adjusted", "dividend_adjusted", "total_return")
+                               for flag in b.flags) for b in rows):
+                    raise BacktestError("revision raw research rejects explicitly adjusted bars")
+            else:
+                rows = self._adjust(inst, rows, through=config.end)
             bars_by_inst[inst] = rows
         if not bars_by_inst:
             raise BacktestError(
                 "no bars in decision window — refusing to simulate "
                 "empty data")
+        if revision_raw and set(bars_by_inst) != set(instruments):
+            raise BacktestError("revision raw research missing required instrument history")
 
         # ---- 3. feature rows (causal, warm-up aware) ------------
         rows_by_inst: dict[str, list[dict[str, Any]]] = {}
         for inst, rows in bars_by_inst.items():
-            rows_by_inst[inst] = self._features.rows(
-                inst, defs, interval=config.interval,
-                start=warmup_start, end=config.end,
-                limit=config.max_bars)
+            if revision_raw:
+                rows_by_inst[inst] = self._features.rows_from_bars(inst, rows, defs)
+            else:
+                rows_by_inst[inst] = self._features.rows(
+                    inst, defs, interval=config.interval,
+                    start=warmup_start, end=config.end,
+                    limit=config.max_bars)
 
         action_inputs: dict[str, list[Any]] = {}
         action_error = ""
-        if self._actions is None:
+        if revision_raw:
+            action_error = "legacy actions are not consumed; revision history may be incomplete"
+        elif self._actions is None:
             action_error = "corporate action service unavailable"
         else:
             try:
@@ -221,7 +254,10 @@ class BacktestEngine:
             feature_version=self._features.ENGINE_VERSION,
             software_version=SOFTWARE_VERSION, action_error=action_error)
         warnings.append("Input manifest is incomplete; full reproducibility and historical availability are not verified.")
-        warnings.append("Corporate-action back-adjustment can use later information within the evaluation period; features and execution use different price scales. Temporal and accounting correctness are not verified.")
+        if revision_raw:
+            warnings.append("Experimental raw research: input price convention is caller asserted, historical bars and revision completeness are unverified; split discontinuities remain in raw features; dividends are unsupported.")
+        else:
+            warnings.append("Corporate-action back-adjustment can use later information within the evaluation period; features and execution use different price scales. Temporal and accounting correctness are not verified.")
 
         # ---- 4. engine pieces -----------------------------------
         execution = ExecutionEngine(config.execution,
@@ -232,6 +268,9 @@ class BacktestEngine:
         equity_curve: list[tuple[str, str]] = []
         warnings_out = list(warnings)
         applied_actions: set[tuple[str, str]] = set()
+        applied_revisions: dict[tuple[str, str, str], str] = {}
+        revision_trace: list[dict[str, Any]] = []
+        revision_selection_count = 0
         last_prices: dict[str, Decimal] = {}
         pending: list[SimOrder] = []
         uneval = 0
@@ -252,6 +291,8 @@ class BacktestEngine:
             raise BacktestError(
                 "timeline exceeds configured max_bars bound",
                 context={"points": len(events)})
+        if revision_raw and len(events) > 5000:
+            raise BacktestError("revision raw research exceeds 5000 event bound")
         if not events:
             raise BacktestError(
                 "no observations inside the decision window")
@@ -272,8 +313,17 @@ class BacktestEngine:
 
         for ts, inst, row, bar in events:
             # (1) corporate actions ≤ ts (once per action)
-            self._apply_actions(portfolio, inst, ts,
-                                applied_actions, audit)
+            if revision_raw:
+                observation = self._apply_revision_actions(
+                    portfolio, inst, ts, config.start, pending,
+                    applied_revisions, audit)
+                revision_selection_count += len(observation["selected"])
+                if revision_selection_count > 20000:
+                    raise BacktestError("revision raw trace exceeds 20000 selection bound")
+                revision_trace.append(observation)
+            else:
+                self._apply_actions(portfolio, inst, ts,
+                                    applied_actions, audit)
 
             # (2) fill pending orders created on earlier bars
             still_pending: list[SimOrder] = []
@@ -443,7 +493,7 @@ class BacktestEngine:
                                   if isinstance(v, dict)},
                       "reconciliation": reconciled})
         status = "ok"
-        if uneval > 0 and not portfolio.fills:
+        if revision_raw or (uneval > 0 and not portfolio.fills):
             status = "unevaluable"
         run_id = "bt-" + hashlib.sha256(
             f"{strategy.strategy_id}|{strategy.version}|"
@@ -470,6 +520,8 @@ class BacktestEngine:
                 timespec="seconds"),
             unevaluable_decisions=uneval,
             signal_counts=signals)
+        if revision_raw:
+            attach_revision_trace(manifest, revision_trace)
         result.snapshot["input_manifest"] = manifest
         result.final_portfolio["final_prices"] = final_prices
         self._persist(result, ref)
@@ -571,6 +623,73 @@ class BacktestEngine:
                 if v is not None:
                     return v
         return None
+
+    def _apply_revision_actions(self, portfolio: Portfolio, inst: str,
+                                ts: str, start: str, pending: Sequence[SimOrder],
+                                applied: dict[tuple[str, str, str], str],
+                                audit: list[dict[str, Any]]) -> dict[str, Any]:
+        """Experimental research-only application of known split revisions.
+
+        No bar availability or source completeness is certified. Dividends,
+        corrections after application and orders spanning splits fail closed.
+        """
+        def instant(value: str) -> datetime:
+            try:
+                result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise BacktestError("revision research needs aware timestamps") from exc
+            if result.tzinfo is None or result.utcoffset() is None:
+                raise BacktestError("revision research needs aware timestamps")
+            return result.astimezone(timezone.utc)
+
+        now, beginning = instant(ts), instant(start)
+        try:
+            visible = self._actions.revisions_as_of(inst, at=ts)
+        except Exception as exc:
+            raise BacktestError(f"revision lookup failed for {inst} at {ts}") from exc
+        if len(visible) > 100:
+            raise BacktestError(f"revision selection exceeds 100 actions for {inst} at {ts}")
+        seen: set[tuple[str, str, str]] = set()
+        effective_keys: set[tuple[str, str]] = set()
+        selections: list[dict[str, Any]] = []
+        for revision in visible:
+            identity = (inst, revision.provider_id, revision.event_id)
+            if identity in seen:
+                raise BacktestError(f"duplicate revision identity for {inst} at {ts}")
+            seen.add(identity)
+            typ = getattr(revision.action_type, "value", str(revision.action_type))
+            effective = instant(revision.effective_at)
+            conflict_key = (effective.isoformat(), typ)
+            if conflict_key in effective_keys:
+                raise BacktestError(f"ambiguous action sources for {inst} at {revision.effective_at}")
+            effective_keys.add(conflict_key)
+            selection = {"revision": revision.as_dict(), "decision": "not_yet_effective"}
+            if identity in applied:
+                if applied[identity] != revision.revision_id:
+                    raise BacktestError(f"action revision changed after application for {inst} at {ts}")
+                selection["decision"] = "already_applied"
+            elif effective < beginning:
+                selection["decision"] = "effective_before_simulation_start"
+            elif effective <= now:
+                if instant(revision.available_at) > effective or instant(revision.recorded_at) > effective:
+                    raise BacktestError(f"action for {inst} was not known by effective time {revision.effective_at}")
+                if typ not in ("split", "reverse_split"):
+                    raise BacktestError(f"revision raw research does not support {typ} accounting for {inst}")
+                if any(o.instrument_id == inst and o.status in (OrderStatus.PENDING, OrderStatus.PARTIALLY_FILLED) for o in pending):
+                    raise BacktestError(f"pending order crosses split for {inst}; order adjustment unsupported")
+                portfolio.apply_split(inst, D(str(revision.ratio)), ts)
+                applied[identity] = revision.revision_id
+                selection["decision"] = "applied_split"
+                audit.append({"stage": "corporate_action", "ts": ts,
+                              "instrument_id": inst, "type": typ,
+                              "ratio": str(revision.ratio),
+                              "effective_at": revision.effective_at,
+                              "revision_id": revision.revision_id,
+                              "handling": "raw-price position split"})
+            selections.append(selection)
+        if any(key[0] == inst and key not in seen for key in applied):
+            raise BacktestError(f"previously applied revision missing for {inst} at {ts}")
+        return {"instrument_id": inst, "as_of": ts, "selected": selections}
 
     def _apply_actions(self, portfolio: Portfolio, inst: str,
                        ts: str,

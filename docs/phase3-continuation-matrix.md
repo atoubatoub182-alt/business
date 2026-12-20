@@ -95,3 +95,17 @@ backtest or feature pipeline** and does not establish reliable historical
 prices, economic treatment, full source completeness or strict replay. Strict
 point-in-time backtests remain blocked; corporate-action and temporal criteria
 remain Partial.
+
+## Experimental raw-price revision integration
+
+An opt-in one-instrument revision-aware raw-price research path queries the
+existing revision service at each decision bar, shares fetched bars with the
+feature computation and execution/valuation, applies known split revisions,
+records selection traces, and returns `unevaluable`. Conflicts, unsupported
+dividends, late knowledge, post-application corrections and pending orders
+across splits are rejected. It bypasses the feature cache rather than claiming
+a complete point-in-time cache identity. It does not validate source raw-price
+conventions, bars' availability, revision completeness or warm-up split
+features. Strict mode and strict replay remain blocked. Temporal, accounting,
+price-scale and full reproducibility criteria remain **Partial**; see
+`phase3-revision-raw-research.md` and the integration tests.

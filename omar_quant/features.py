@@ -128,6 +128,38 @@ class FeatureService:
             out.append(row)
         return out
 
+    def rows_from_bars(self, instrument_id: str, bars: Sequence[Any],
+                       defs: Sequence[FeatureDef]) -> list[dict[str, Any]]:
+        """Compute directly from caller-supplied bars, without refetch or cache.
+
+        This is useful when a simulator must use the same price observations
+        for features and valuation. It does not prove bar availability or
+        price-adjustment metadata; callers must validate those separately.
+        """
+        if len(bars) > 5000:
+            raise FeatureError("bar input exceeds 5000 observations")
+        if any(b.instrument_id != instrument_id for b in bars):
+            raise FeatureError("bar instrument does not match feature instrument")
+        if any(bars[i - 1].ts >= bars[i].ts for i in range(1, len(bars))):
+            raise FeatureError("feature bars must have strictly increasing timestamps")
+        for definition in defs:
+            self.validate_def(definition)
+        values = self._compute_uncached(instrument_id, bars, defs) if defs else []
+        by_ts: dict[str, dict[str, FeatureValue]] = {}
+        for value in values:
+            by_ts.setdefault(value.ts, {})[value.feature] = value
+        rows = []
+        for bar in bars:
+            row = {"open": D(str(bar.open)), "high": D(str(bar.high)),
+                   "low": D(str(bar.low)), "close": D(str(bar.close)),
+                   "volume": D(str(bar.volume)), "ts": bar.ts,
+                   "instrument_id": instrument_id}
+            for definition in defs:
+                value = by_ts.get(bar.ts, {}).get(definition.name)
+                row[definition.name] = value.value if value is not None else None
+            rows.append(row)
+        return rows
+
     def defs_for_expression(self, expr_src: str) -> list[FeatureDef]:
         """Materialise an expression's function calls into the
         FeatureDefs needed to evaluate it (validated)."""
