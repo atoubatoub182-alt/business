@@ -83,3 +83,15 @@ incomplete methodology descriptors. These are safeguards, not completion of
 as-of revisions, price conventions, economic entitlement or replay. See
 `phase3-corporate-actions-and-price-scales.md`; all related matrix entries
 remain **Partial**.
+
+## Source-specific action observations (partial)
+
+`market.actions.record_revision` and `revisions_as_of` now persist and query
+source-specific action revisions using separate publication, availability and
+local ingestion clocks, without migrating legacy records or inventing historical
+availability. See `phase3-action-revisions.md` and
+`tests/test_market_action_revisions.py`. This API is **not integrated into the
+backtest or feature pipeline** and does not establish reliable historical
+prices, economic treatment, full source completeness or strict replay. Strict
+point-in-time backtests remain blocked; corporate-action and temporal criteria
+remain Partial.

@@ -149,6 +149,38 @@ class CorporateAction:
 
 
 @dataclass(frozen=True)
+class CorporateActionRevision:
+    """One immutable, source-specific corporate-action observation.
+
+    published_at and available_at are supplied by the source and must not
+    be inferred from effective_at. recorded_at is local ingestion time.
+    """
+    revision_id: str
+    event_id: str
+    instrument_id: str
+    provider_id: str
+    source_ref: str
+    revision_number: int
+    action_type: ActionType
+    effective_at: str
+    published_at: str
+    available_at: str
+    recorded_at: str
+    ratio: float | None = None
+    amount: float | None = None
+    currency: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"revision_id": self.revision_id, "event_id": self.event_id,
+                "instrument_id": self.instrument_id, "provider_id": self.provider_id,
+                "source_ref": self.source_ref, "revision_number": self.revision_number,
+                "action_type": self.action_type.value, "effective_at": self.effective_at,
+                "published_at": self.published_at, "available_at": self.available_at,
+                "recorded_at": self.recorded_at, "ratio": self.ratio,
+                "amount": self.amount, "currency": self.currency}
+
+
+@dataclass(frozen=True)
 class IngestReport:
     """Honest accounting of one ingest batch."""
 

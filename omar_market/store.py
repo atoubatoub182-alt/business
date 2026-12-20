@@ -100,6 +100,23 @@ SCHEMAS: tuple[TableSchema, ...] = (
        ColumnDef("created_at", "TEXT", nullable=False),
        indexes=(IndexDef(("instrument_id", "ex_date")),
                 IndexDef(("action_type",)))),
+    _t("market_action_revisions",
+       ColumnDef("revision_id", "TEXT", primary_key=True),
+       ColumnDef("event_id", "TEXT", nullable=False),
+       ColumnDef("instrument_id", "TEXT", nullable=False),
+       ColumnDef("provider_id", "TEXT", nullable=False),
+       ColumnDef("source_ref", "TEXT", nullable=False),
+       ColumnDef("revision_number", "INTEGER", nullable=False),
+       ColumnDef("action_type", "TEXT", nullable=False),
+       ColumnDef("effective_at", "TEXT", nullable=False),
+       ColumnDef("published_at", "TEXT", nullable=False),
+       ColumnDef("available_at", "TEXT", nullable=False),
+       ColumnDef("recorded_at", "TEXT", nullable=False),
+       ColumnDef("ratio", "REAL"),
+       ColumnDef("amount", "REAL"),
+       ColumnDef("currency", "TEXT", default=""),
+       indexes=(IndexDef(("namespace", "instrument_id", "provider_id", "event_id", "revision_number"), unique=True),
+                IndexDef(("instrument_id", "recorded_at")))),
     _t("market_quality_reports",
        ColumnDef("report_id", "TEXT", primary_key=True),
        ColumnDef("instrument_id", "TEXT", nullable=False),
@@ -120,6 +137,10 @@ class MarketStore:
         self._factory = repositories
         self._ns = namespace
         self._repos: dict[str, Any] = {}
+
+    @property
+    def namespace(self) -> str:
+        return self._ns
 
     def repo(self, table: str) -> Any:
         if table in self._repos:
@@ -201,6 +222,17 @@ class MarketStore:
         return self.repo("market_corp_actions").list(
             filters=filters, sorts=[SortSpec("ex_date")],
             limit=min(limit or MAX_PAGE, MAX_PAGE))
+
+    def insert_action_revision(self, row: Mapping[str, Any]) -> dict[str, Any]:
+        return self.repo("market_action_revisions").insert(dict(row))
+
+    def get_action_revision(self, revision_id: str) -> dict[str, Any] | None:
+        return self.repo("market_action_revisions").get(revision_id)
+
+    def list_action_revisions(self, instrument_id: str, *, offset: int = 0) -> list[dict[str, Any]]:
+        return self.repo("market_action_revisions").list(
+            filters=[FilterSpec("instrument_id", value=instrument_id)],
+            sorts=[SortSpec("revision_id")], limit=MAX_PAGE, offset=offset)
 
     def insert_quality(self, row: Mapping[str, Any]) -> dict[str, Any]:
         return self.repo("market_quality_reports").insert(dict(row))
